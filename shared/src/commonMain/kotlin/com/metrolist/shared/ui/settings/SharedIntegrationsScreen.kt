@@ -850,7 +850,7 @@ private fun buildIntegrationsRegistry(
         title = stringResource(Res.string.navidrome),
         subtitle = navidromeSubtitle,
         icon = MetrolistIcons.Outlined.Storage,
-        tone = SettingsTone.TEAL,
+        tone = SettingsTone.CYAN,
     ) {
         group("navidromeToggle", "") {
             switch(
