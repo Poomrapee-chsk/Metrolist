@@ -23,6 +23,9 @@ def exported_schemas(revision):
 def main():
     current = exported_schemas("HEAD")
     released = [tag for tag in git("tag", "--list").split() if re.fullmatch(r"v\d+\.\d+\.\d+", tag)]
+    if not released:
+        print("No stable release tags found; skipping released schema check.")
+        return 0
     checked = 0
     errors = {}
     for tag in released:
