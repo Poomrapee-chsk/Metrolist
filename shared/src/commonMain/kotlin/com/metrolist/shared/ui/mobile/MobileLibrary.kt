@@ -246,6 +246,10 @@ internal fun MobileLibrary(
                 LibraryFilterType.LIKED -> {
                     LibraryFilter.LIKED
                 }
+
+                LibraryFilterType.NAVIDROME -> {
+                    LibraryFilter.NAVIDROME
+                }
             },
         )
     }
@@ -327,6 +331,7 @@ internal fun MobileLibrary(
                             LibraryFilter.PODCASTS -> LibraryFilterType.PODCASTS
                             LibraryFilter.DOWNLOADED -> LibraryFilterType.DOWNLOADED
                             LibraryFilter.LIKED -> LibraryFilterType.LIKED
+                            LibraryFilter.NAVIDROME -> LibraryFilterType.NAVIDROME
                         }
                 },
                 onGridViewChange = {

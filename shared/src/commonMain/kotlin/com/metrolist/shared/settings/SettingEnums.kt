@@ -108,6 +108,7 @@ enum class LibraryFilterType(
     PODCASTS(7),
     DOWNLOADED(8),
     LIKED(9),
+    NAVIDROME(10),
     ;
 
     companion object {

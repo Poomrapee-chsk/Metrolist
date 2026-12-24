@@ -53,6 +53,7 @@ import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.most_viewed_videos
 import com.metrolist.shared.generated.resources.my_top_100
 import com.metrolist.shared.generated.resources.n_track
+import com.metrolist.shared.generated.resources.navidrome
 import com.metrolist.shared.generated.resources.new_label
 import com.metrolist.shared.generated.resources.new_releases
 import com.metrolist.shared.generated.resources.other_versions
@@ -166,6 +167,7 @@ fun libraryContentText() =
                 LibraryFilter.PODCASTS to stringResource(Res.string.podcasts),
                 LibraryFilter.DOWNLOADED to stringResource(Res.string.filter_downloaded),
                 LibraryFilter.LIKED to stringResource(Res.string.liked),
+                LibraryFilter.NAVIDROME to stringResource(Res.string.navidrome),
             ),
         sortLabels =
             mapOf(

@@ -113,6 +113,7 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.initialLibraryFilter
 import com.metrolist.shared.state.AlbumLikeState
 import com.metrolist.shared.ui.components.AlertDialog
+import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.FabMenuPopup
 import com.metrolist.shared.ui.components.LibraryItemContainer
 import com.metrolist.shared.ui.components.PlaylistDeleteConfirmation
@@ -131,6 +132,7 @@ import com.metrolist.shared.ui.screens.LibraryAutoPlaylist
 import com.metrolist.shared.ui.screens.LibraryContent
 import com.metrolist.shared.ui.screens.LibraryContentText
 import com.metrolist.shared.ui.screens.LibraryFilter
+import com.metrolist.shared.ui.screens.NavidromeLibraryContent
 import com.metrolist.shared.ui.screens.libraryAutoPlaylists
 import com.metrolist.shared.ui.screens.libraryContentText
 import com.metrolist.shared.ui.screens.localizedHiddenLibraryItem
@@ -169,6 +171,8 @@ fun LibraryScreen(
                     LibraryFilterType.DOWNLOADED -> LibraryFilter.DOWNLOADED
 
                     LibraryFilterType.LIKED -> LibraryFilter.LIKED
+
+                    LibraryFilterType.NAVIDROME -> LibraryFilter.NAVIDROME
                 },
             )
         }
@@ -198,210 +202,229 @@ fun LibraryScreen(
     val hiddenItems = remember(hiddenItemVersion) { HiddenLibraryItems.all() }
     val autoPlaylists = libraryAutoPlaylists()
 
+    val onFilterChange: (LibraryFilter?) -> Unit = {
+        selectedFilter = it
+        Settings.shared.libraryFilter =
+            when (it) {
+                null -> LibraryFilterType.ALL
+                LibraryFilter.TRACKS -> LibraryFilterType.TRACKS
+                LibraryFilter.PLAYLISTS -> LibraryFilterType.PLAYLISTS
+                LibraryFilter.ARTISTS -> LibraryFilterType.ARTISTS
+                LibraryFilter.ALBUMS -> LibraryFilterType.ALBUMS
+                LibraryFilter.PODCASTS -> LibraryFilterType.PODCASTS
+                LibraryFilter.DOWNLOADED -> LibraryFilterType.DOWNLOADED
+                LibraryFilter.LIKED -> LibraryFilterType.LIKED
+                LibraryFilter.NAVIDROME -> LibraryFilterType.NAVIDROME
+            }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            LibraryContent(
-                presentation = LibraryContentState.presentation,
-                text = libraryContentText(),
-                items = items,
-                albumItems = LibraryContentState.libraryAlbums,
-                downloadedItems = LibraryContentState.downloadedSongs,
-                downloadedAlbums = LibraryContentState.downloadedAlbums,
-                downloadedCollectionSongIds = LibraryContentState.downloadedCollectionSongIds,
-                autoPlaylists = autoPlaylists,
-                hiddenItemKeys = hiddenItemKeys,
-                isLoading = LibraryContentState.isLibraryLoading,
-                error = LibraryContentState.libraryError,
-                onRetry = { LibraryContentState.fetchLibraryData(force = true) },
-                isGridView = isGridView,
-                selectedFilter = selectedFilter,
-                manualOrder = manualOrder,
-                topPadding = MdSpacing.sm,
-                useGridItemSize = false,
-                onFilterChange = {
-                    selectedFilter = it
-                    Settings.shared.libraryFilter =
-                        when (it) {
-                            null -> LibraryFilterType.ALL
-                            LibraryFilter.TRACKS -> LibraryFilterType.TRACKS
-                            LibraryFilter.PLAYLISTS -> LibraryFilterType.PLAYLISTS
-                            LibraryFilter.ARTISTS -> LibraryFilterType.ARTISTS
-                            LibraryFilter.ALBUMS -> LibraryFilterType.ALBUMS
-                            LibraryFilter.PODCASTS -> LibraryFilterType.PODCASTS
-                            LibraryFilter.DOWNLOADED -> LibraryFilterType.DOWNLOADED
-                            LibraryFilter.LIKED -> LibraryFilterType.LIKED
+            if (selectedFilter == LibraryFilter.NAVIDROME && Settings.shared.navidromeEnabled) {
+                val text = libraryContentText()
+                ChipShelf(
+                    options = listOf(LibraryFilter.NAVIDROME),
+                    selectedOption = selectedFilter,
+                    onSelectionChange = onFilterChange,
+                    label = { text.filterLabels.getValue(it) },
+                    modifier = Modifier.padding(top = MdSpacing.sm, start = MdSpacing.sm, end = MdSpacing.sm),
+                )
+                NavidromeLibraryContent(
+                    onPlaySongs = { songs, index -> PlayerState.playTrack(songs[index], songs) },
+                    currentSongId = PlayerState.currentTrack?.id,
+                    isPlaying = PlayerState.isPlaying,
+                )
+            } else {
+                LibraryContent(
+                    presentation = LibraryContentState.presentation,
+                    text = libraryContentText(),
+                    items = items,
+                    albumItems = LibraryContentState.libraryAlbums,
+                    downloadedItems = LibraryContentState.downloadedSongs,
+                    downloadedAlbums = LibraryContentState.downloadedAlbums,
+                    downloadedCollectionSongIds = LibraryContentState.downloadedCollectionSongIds,
+                    autoPlaylists = autoPlaylists,
+                    hiddenItemKeys = hiddenItemKeys,
+                    isLoading = LibraryContentState.isLibraryLoading,
+                    error = LibraryContentState.libraryError,
+                    onRetry = { LibraryContentState.fetchLibraryData(force = true) },
+                    isGridView = isGridView,
+                    selectedFilter = selectedFilter,
+                    manualOrder = manualOrder,
+                    topPadding = MdSpacing.sm,
+                    useGridItemSize = false,
+                    onFilterChange = onFilterChange,
+                    onGridViewChange = {
+                        Settings.shared.setLibraryGridView(gridFilter, it)
+                    },
+                    onManualOrderChange = {
+                        manualOrder = it
+                        Settings.shared.libraryManualOrder = it
+                    },
+                    onItemClick = ::openLibraryItem,
+                    onPlaySongs = { songs, index -> PlayerState.playTrack(songs[index], songs) },
+                    currentSongId = PlayerState.currentTrack?.id,
+                    isPlaying = PlayerState.isPlaying,
+                    onAutoPlaylistClick = LibraryState::navigateToAutoPlaylist,
+                    onPlayAlbum = { album -> PlaylistAlbumState.playAlbum(album.id) },
+                    searchQuery = searchQuery,
+                    isSearchOpen = isSearchOpen,
+                    onSearchQueryChange = {
+                        searchQuery = it
+                        LibraryContentState.updateLibrarySearchQuery(it)
+                    },
+                    onSearchToggle = {
+                        isSearchOpen = !isSearchOpen
+                        if (!isSearchOpen) {
+                            searchQuery = ""
+                            LibraryContentState.updateLibrarySearchQuery("")
                         }
-                },
-                onGridViewChange = {
-                    Settings.shared.setLibraryGridView(gridFilter, it)
-                },
-                onManualOrderChange = {
-                    manualOrder = it
-                    Settings.shared.libraryManualOrder = it
-                },
-                onItemClick = ::openLibraryItem,
-                onPlaySongs = { songs, index -> PlayerState.playTrack(songs[index], songs) },
-                currentSongId = PlayerState.currentTrack?.id,
-                isPlaying = PlayerState.isPlaying,
-                onAutoPlaylistClick = LibraryState::navigateToAutoPlaylist,
-                onPlayAlbum = { album -> PlaylistAlbumState.playAlbum(album.id) },
-                searchQuery = searchQuery,
-                isSearchOpen = isSearchOpen,
-                onSearchQueryChange = {
-                    searchQuery = it
-                    LibraryContentState.updateLibrarySearchQuery(it)
-                },
-                onSearchToggle = {
-                    isSearchOpen = !isSearchOpen
-                    if (!isSearchOpen) {
-                        searchQuery = ""
-                        LibraryContentState.updateLibrarySearchQuery("")
-                    }
-                },
-                contentMatchedSongs = LibraryContentState.contentMatchedSongs,
-                contentSearchHasMore = LibraryContentState.contentSearchHasMore.collectAsState().value,
-                onLoadMoreContentMatches = LibraryContentState::loadMoreContentMatches,
-                onSearchDescendingChange = LibraryContentState::setSearchDescending,
-                scrollState = activeLibraryGridState,
-                itemContainer = { hiddenItem, item, isGridView, onClick, itemContent ->
-                    val playlist = item as? PlaylistItem
-                    val contextMenu = rememberCursorContextMenuState()
-                    val menuMount = remember(hiddenItem.key) { LibraryItemMenuMount() }
-                    val pinnedId = playlist?.id ?: "auto:${hiddenItem.id}"
-                    LibraryItemContainer(
-                        isGridView = isGridView,
-                        onMenuClick = contextMenu::open,
-                        modifier = Modifier.cursorContextMenu(contextMenu).clickable(onClick = onClick),
-                    ) {
-                        itemContent()
-                    }
-                    if (contextMenu.expanded) menuMount.mounted = true
-                    if (menuMount.mounted) {
-                        val hideFromLibrary = {
-                            HiddenLibraryItems.hide(hiddenItem)
-                            Unit
+                    },
+                    contentMatchedSongs = LibraryContentState.contentMatchedSongs,
+                    contentSearchHasMore = LibraryContentState.contentSearchHasMore.collectAsState().value,
+                    onLoadMoreContentMatches = LibraryContentState::loadMoreContentMatches,
+                    onSearchDescendingChange = LibraryContentState::setSearchDescending,
+                    scrollState = activeLibraryGridState,
+                    itemContainer = { hiddenItem, item, isGridView, onClick, itemContent ->
+                        val playlist = item as? PlaylistItem
+                        val contextMenu = rememberCursorContextMenuState()
+                        val menuMount = remember(hiddenItem.key) { LibraryItemMenuMount() }
+                        val pinnedId = playlist?.id ?: "auto:${hiddenItem.id}"
+                        LibraryItemContainer(
+                            isGridView = isGridView,
+                            onMenuClick = contextMenu::open,
+                            modifier = Modifier.cursorContextMenu(contextMenu).clickable(onClick = onClick),
+                        ) {
+                            itemContent()
                         }
-                        when (item) {
-                            null -> {
-                                val autoPlaylist = autoPlaylists.firstOrNull { it.type == hiddenItem.id }
-                                if (autoPlaylist != null) {
-                                    PlaylistContextMenu(
-                                        playlist =
-                                            PlaylistItem(
-                                                id = "auto:${autoPlaylist.type}",
-                                                title = autoPlaylist.title,
-                                                thumbnail = null,
-                                                author = autoPlaylist.subtitle,
-                                            ),
-                                        fallbackIcon = autoPlaylist.icon,
+                        if (contextMenu.expanded) menuMount.mounted = true
+                        if (menuMount.mounted) {
+                            val hideFromLibrary = {
+                                HiddenLibraryItems.hide(hiddenItem)
+                                Unit
+                            }
+                            when (item) {
+                                null -> {
+                                    val autoPlaylist = autoPlaylists.firstOrNull { it.type == hiddenItem.id }
+                                    if (autoPlaylist != null) {
+                                        PlaylistContextMenu(
+                                            playlist =
+                                                PlaylistItem(
+                                                    id = "auto:${autoPlaylist.type}",
+                                                    title = autoPlaylist.title,
+                                                    thumbnail = null,
+                                                    author = autoPlaylist.subtitle,
+                                                ),
+                                            fallbackIcon = autoPlaylist.icon,
+                                            expanded = contextMenu.expanded,
+                                            offset = contextMenu.offset,
+                                            onHideFromLibrary = hideFromLibrary,
+                                            onDismiss = contextMenu::dismiss,
+                                        )
+                                    }
+                                }
+
+                                is SongItem -> {
+                                    SongContextMenu(
+                                        song = item,
                                         expanded = contextMenu.expanded,
                                         offset = contextMenu.offset,
                                         onHideFromLibrary = hideFromLibrary,
                                         onDismiss = contextMenu::dismiss,
                                     )
                                 }
-                            }
 
-                            is SongItem -> {
-                                SongContextMenu(
-                                    song = item,
-                                    expanded = contextMenu.expanded,
-                                    offset = contextMenu.offset,
-                                    onHideFromLibrary = hideFromLibrary,
-                                    onDismiss = contextMenu::dismiss,
-                                )
-                            }
+                                is EpisodeItem -> {
+                                    EpisodeContextMenu(
+                                        episode = item,
+                                        expanded = contextMenu.expanded,
+                                        offset = contextMenu.offset,
+                                        onHideFromLibrary = hideFromLibrary,
+                                        onDismiss = contextMenu::dismiss,
+                                    )
+                                }
 
-                            is EpisodeItem -> {
-                                EpisodeContextMenu(
-                                    episode = item,
-                                    expanded = contextMenu.expanded,
-                                    offset = contextMenu.offset,
-                                    onHideFromLibrary = hideFromLibrary,
-                                    onDismiss = contextMenu::dismiss,
-                                )
-                            }
-
-                            is AlbumItem -> {
-                                val isFavorite by remember(item.id) { AlbumLikeState.albumLiked(item.id) }.collectAsState(false)
-                                AlbumContextMenu(
-                                    album = item,
-                                    expanded = contextMenu.expanded,
-                                    offset = contextMenu.offset,
-                                    isFavorite = isFavorite,
-                                    onFavorite = {
-                                        AppState.scope.launch {
-                                            toggleAlbumInLibrary(item, isFavorite) {
-                                                AppState.scope.launch {
-                                                    AppState.snackbarHostState.showSnackbar(getString(Res.string.error_occurred))
+                                is AlbumItem -> {
+                                    val isFavorite by remember(item.id) { AlbumLikeState.albumLiked(item.id) }.collectAsState(false)
+                                    AlbumContextMenu(
+                                        album = item,
+                                        expanded = contextMenu.expanded,
+                                        offset = contextMenu.offset,
+                                        isFavorite = isFavorite,
+                                        onFavorite = {
+                                            AppState.scope.launch {
+                                                toggleAlbumInLibrary(item, isFavorite) {
+                                                    AppState.scope.launch {
+                                                        AppState.snackbarHostState.showSnackbar(getString(Res.string.error_occurred))
+                                                    }
                                                 }
                                             }
-                                        }
-                                    },
-                                    onHideFromLibrary = hideFromLibrary,
-                                    pinnedId = pinnedId,
-                                    onDismiss = contextMenu::dismiss,
-                                )
-                            }
-
-                            is ArtistItem -> {
-                                ArtistContextMenu(
-                                    artist = item,
-                                    expanded = contextMenu.expanded,
-                                    offset = contextMenu.offset,
-                                    onHideFromLibrary = hideFromLibrary,
-                                    pinnedId = pinnedId,
-                                    onDismiss = contextMenu::dismiss,
-                                )
-                            }
-
-                            is PlaylistItem -> {
-                                val isHistoryPlaylist = isHistoryPlaylistId(item.id)
-                                PlaylistContextMenu(
-                                    playlist = item,
-                                    expanded = contextMenu.expanded,
-                                    offset = contextMenu.offset,
-                                    onHideFromLibrary = hideFromLibrary.takeUnless { isHistoryPlaylist },
-                                    pinnedId = pinnedId,
-                                    onRename =
-                                        item.takeIf { it.isEditable }?.let {
-                                            {
-                                                renameDialog.open(it)
-                                            }
                                         },
-                                    onDelete =
-                                        {
-                                            deleteConfirmation.open(item)
-                                        }.takeUnless { isHistoryPlaylist },
-                                    onDismiss = contextMenu::dismiss,
-                                )
-                            }
+                                        onHideFromLibrary = hideFromLibrary,
+                                        pinnedId = pinnedId,
+                                        onDismiss = contextMenu::dismiss,
+                                    )
+                                }
 
-                            is PodcastItem -> {
-                                PodcastContextMenu(
-                                    podcast = item,
-                                    expanded = contextMenu.expanded,
-                                    offset = contextMenu.offset,
-                                    onRemoveFromLibrary = hideFromLibrary,
-                                    pinnedId = pinnedId,
-                                    onDismiss = contextMenu::dismiss,
-                                )
-                            }
+                                is ArtistItem -> {
+                                    ArtistContextMenu(
+                                        artist = item,
+                                        expanded = contextMenu.expanded,
+                                        offset = contextMenu.offset,
+                                        onHideFromLibrary = hideFromLibrary,
+                                        pinnedId = pinnedId,
+                                        onDismiss = contextMenu::dismiss,
+                                    )
+                                }
 
-                            else -> {
-                                LibraryItemContextMenu(
-                                    playlist = playlist,
-                                    pinnedId = pinnedId,
-                                    expanded = contextMenu.expanded,
-                                    offset = contextMenu.offset,
-                                    onDismiss = contextMenu::dismiss,
-                                    onHide = hideFromLibrary,
-                                )
+                                is PlaylistItem -> {
+                                    val isHistoryPlaylist = isHistoryPlaylistId(item.id)
+                                    PlaylistContextMenu(
+                                        playlist = item,
+                                        expanded = contextMenu.expanded,
+                                        offset = contextMenu.offset,
+                                        onHideFromLibrary = hideFromLibrary.takeUnless { isHistoryPlaylist },
+                                        pinnedId = pinnedId,
+                                        onRename =
+                                            item.takeIf { it.isEditable }?.let {
+                                                {
+                                                    renameDialog.open(it)
+                                                }
+                                            },
+                                        onDelete =
+                                            {
+                                                deleteConfirmation.open(item)
+                                            }.takeUnless { isHistoryPlaylist },
+                                        onDismiss = contextMenu::dismiss,
+                                    )
+                                }
+
+                                is PodcastItem -> {
+                                    PodcastContextMenu(
+                                        podcast = item,
+                                        expanded = contextMenu.expanded,
+                                        offset = contextMenu.offset,
+                                        onRemoveFromLibrary = hideFromLibrary,
+                                        pinnedId = pinnedId,
+                                        onDismiss = contextMenu::dismiss,
+                                    )
+                                }
+
+                                else -> {
+                                    LibraryItemContextMenu(
+                                        playlist = playlist,
+                                        pinnedId = pinnedId,
+                                        expanded = contextMenu.expanded,
+                                        offset = contextMenu.offset,
+                                        onDismiss = contextMenu::dismiss,
+                                        onHide = hideFromLibrary,
+                                    )
+                                }
                             }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
         VerticalScrollbar(
             adapter = rememberScrollbarAdapter(activeLibraryGridState),

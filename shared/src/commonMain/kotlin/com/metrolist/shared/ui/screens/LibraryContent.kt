@@ -179,6 +179,7 @@ enum class LibraryFilter {
     PODCASTS,
     DOWNLOADED,
     LIKED,
+    NAVIDROME,
     ;
 
     val isSongFilter: Boolean
@@ -824,7 +825,11 @@ private fun LibraryHeader(
 
             else -> {
                 LibraryFilter.entries
-                    .filterNot { it == LibraryFilter.TRACKS || (it == LibraryFilter.PODCASTS && Settings.shared.hidePodcasts) } +
+                    .filterNot {
+                        it == LibraryFilter.TRACKS ||
+                            (it == LibraryFilter.PODCASTS && Settings.shared.hidePodcasts) ||
+                            (it == LibraryFilter.NAVIDROME && !Settings.shared.navidromeEnabled)
+                    } +
                     LibraryFilter.TRACKS
             }
         }
@@ -1221,6 +1226,10 @@ internal fun List<YTItem>.filterForLibrary(
 
                 LibraryFilter.PODCASTS -> {
                     visible.filterIsInstance<PodcastItem>()
+                }
+
+                LibraryFilter.NAVIDROME -> {
+                    emptyList()
                 }
 
                 null -> {

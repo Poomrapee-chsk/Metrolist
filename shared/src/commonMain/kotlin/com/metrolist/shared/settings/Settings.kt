@@ -174,6 +174,10 @@ import com.metrolist.shared.constants.MultilineSongTitlesKey
 import com.metrolist.shared.constants.MusicVideoCacheJsonKey
 import com.metrolist.shared.constants.MusicVideoPlaybackEnabledKey
 import com.metrolist.shared.constants.MusicVideoQualityKey
+import com.metrolist.shared.constants.NavidromeEnabledKey
+import com.metrolist.shared.constants.NavidromePasswordKey
+import com.metrolist.shared.constants.NavidromeServerUrlKey
+import com.metrolist.shared.constants.NavidromeUsernameKey
 import com.metrolist.shared.constants.PauseOnMuteKey
 import com.metrolist.shared.constants.PendingContinuePlaybackKey
 import com.metrolist.shared.constants.PendingRemoteLibraryRemovalKeysJsonKey
@@ -894,6 +898,10 @@ class Settings(
     var tealPdsUrl by preference(TealPdsUrlKey, "")
     var tealEnabled by preference(TealEnabledKey, false)
     var tealUseNowPlaying by preference(TealUseNowPlayingKey, true)
+    var navidromeEnabled by preference(NavidromeEnabledKey, false)
+    var navidromeServerUrl by preference(NavidromeServerUrlKey, "")
+    var navidromeUsername by preference(NavidromeUsernameKey, "")
+    var navidromePassword by preference(NavidromePasswordKey, "")
     var songShareLink by preference(SongShareLinkKey, SongShareLink.YOUTUBE_MUSIC.name)
     var pendingScrobblesJson by preference("[]")
     var corruptPendingScrobblesJson by preference("")
