@@ -113,11 +113,11 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.initialLibraryFilter
 import com.metrolist.shared.state.AlbumLikeState
 import com.metrolist.shared.ui.components.AlertDialog
+import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.FabMenuPopup
 import com.metrolist.shared.ui.components.LibraryItemContainer
 import com.metrolist.shared.ui.components.PlaylistDeleteConfirmation
 import com.metrolist.shared.ui.components.PopupContent
-import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.ScrollingAddButton
 import com.metrolist.shared.ui.components.images.AsyncImage
@@ -253,7 +253,7 @@ fun LibraryScreen(
                     manualOrder = manualOrder,
                     topPadding = MdSpacing.sm,
                     useGridItemSize = false,
-                        onFilterChange = onFilterChange,
+                    onFilterChange = onFilterChange,
                     onGridViewChange = {
                         Settings.shared.setLibraryGridView(gridFilter, it)
                     },
@@ -424,7 +424,7 @@ fun LibraryScreen(
                         }
                     },
                 )
-                }
+            }
         }
         VerticalScrollbar(
             adapter = rememberScrollbarAdapter(activeLibraryGridState),

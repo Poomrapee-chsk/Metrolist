@@ -5,8 +5,8 @@
 
 package com.metrolist.shared.api.navidrome
 
-import com.metrolist.shared.model.Album
-import com.metrolist.shared.model.Artist
+import com.metrolist.shared.model.AlbumTiny
+import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -194,11 +194,11 @@ data class NavidromeTrack(
         SongItem(
             id = navidromeSongId(rawId),
             title = title,
-            artists = listOf(Artist(name = artist, id = artistId?.let { "$NAVIDROME_ID_PREFIX$it" })),
-            album = album?.let { Album(name = it, id = albumId?.let { aId -> "$NAVIDROME_ID_PREFIX$aId" } ?: "") },
-            duration = durationSeconds,
+            artists = listOf(ArtistTiny(id = artistId?.let { "$NAVIDROME_ID_PREFIX$it" }, name = artist)),
+            album = album?.let { AlbumTiny(id = albumId?.let { aId -> "$NAVIDROME_ID_PREFIX$aId" }, name = it) },
+            duration = durationSeconds?.toLong(),
             thumbnail = coverArtUrl,
-            explicit = false,
+            isExplicit = false,
             isLocal = false,
         )
 }
