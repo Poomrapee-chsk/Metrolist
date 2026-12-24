@@ -47,7 +47,10 @@ class NavidromeClient(
                     parameter("size", size)
                     parameter("offset", offset)
                 }
-            response.albumList2?.album.orEmpty().map { it.toDomain() }
+            response.albumList2
+                ?.album
+                .orEmpty()
+                .map { it.toDomain() }
         }
 
     suspend fun getAlbumTracks(albumId: String): Result<Pair<NavidromeAlbum, List<NavidromeTrack>>> =
@@ -101,7 +104,10 @@ class NavidromeClient(
     suspend fun getPlaylists(): Result<List<NavidromePlaylist>> =
         runCatching {
             val response = request("getPlaylists")
-            response.playlists?.playlist.orEmpty().map { it.toDomain() }
+            response.playlists
+                ?.playlist
+                .orEmpty()
+                .map { it.toDomain() }
         }
 
     suspend fun getPlaylistTracks(playlistId: String): Result<Pair<NavidromePlaylist, List<NavidromeTrack>>> =

@@ -571,7 +571,7 @@ private fun NavidromeCover(
     val shape = if (isCircular) CircleShape else RoundedCornerShape(8.dp)
     if (!url.isNullOrBlank()) {
         AsyncImage(
-            model = url,
+            url = url,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(48.dp).clip(shape),

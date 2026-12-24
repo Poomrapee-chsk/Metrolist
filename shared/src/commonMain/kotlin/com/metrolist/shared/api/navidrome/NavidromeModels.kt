@@ -15,8 +15,7 @@ const val NAVIDROME_ID_PREFIX = "navidrome:"
 
 fun isNavidromeSongId(id: String): Boolean = id.startsWith(NAVIDROME_ID_PREFIX)
 
-fun navidromeSongId(rawId: String): String =
-    if (isNavidromeSongId(rawId)) rawId else "$NAVIDROME_ID_PREFIX$rawId"
+fun navidromeSongId(rawId: String): String = if (isNavidromeSongId(rawId)) rawId else "$NAVIDROME_ID_PREFIX$rawId"
 
 fun extractNavidromeRawId(songId: String): String = songId.removePrefix(NAVIDROME_ID_PREFIX)
 
