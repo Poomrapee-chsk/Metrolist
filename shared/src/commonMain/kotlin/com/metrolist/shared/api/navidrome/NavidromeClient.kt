@@ -210,7 +210,6 @@ class NavidromeClient(
                 parameters.append("s", salt)
                 parameters.append("v", SUBSONIC_API_VERSION)
                 parameters.append("c", CLIENT_NAME)
-                parameters.append("f", "json")
                 configure()
             }.buildString()
     }

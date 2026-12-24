@@ -1,7 +1,9 @@
 package com.metrolist.shared.network
 
+import com.metrolist.shared.settings.Settings
 import okhttp3.Dns
 import java.net.InetAddress
+import java.net.URI
 import java.net.UnknownHostException
 
 object PublicArtworkDns : Dns {
@@ -14,9 +16,14 @@ internal fun artworkAddresses(
 ): List<InetAddress> {
     val host = hostname.lowercase().removeSuffix(".")
     val isYouTubeArtworkHost = host.endsWith(".googleusercontent.com") || host.endsWith(".ggpht.com") || host.endsWith(".ytimg.com")
+    val navidromeHost =
+        Settings.shared
+            .takeIf { it.navidromeEnabled && it.navidromeServerUrl.isNotBlank() }
+            ?.let { runCatching { URI(it.navidromeServerUrl).host?.lowercase()?.removeSuffix(".") }.getOrNull() }
+    val isConfiguredNavidromeHost = navidromeHost != null && host == navidromeHost
     // VPN DNS can map official CDN hosts to private addresses. HTTPS still verifies their certificates.
     if (addresses.isEmpty() ||
-        (!isYouTubeArtworkHost && addresses.any { !it.isPublicAddress() })
+        (!isYouTubeArtworkHost && !isConfiguredNavidromeHost && addresses.any { !it.isPublicAddress() })
     ) {
         throw UnknownHostException("Artwork host does not resolve exclusively to public addresses")
     }
