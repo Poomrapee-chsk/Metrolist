@@ -6089,4 +6089,24 @@
     <string name="remote_api_revoke">Revoke</string>
     <!-- Translators: %1$s is the name of a client. -->
     <string name="remote_api_revoke_message">%1$s is disconnected and can no longer connect. This cannot be undone.</string>
+    <string name="navidrome">Navidrome</string>
+    <string name="navidrome_overview">Stream music from a self-hosted Navidrome or Subsonic server</string>
+    <string name="navidrome_enable">Enable Navidrome</string>
+    <string name="navidrome_enable_description">Show a Navidrome browser tab inside your Library</string>
+    <string name="navidrome_server_url">Server URL</string>
+    <string name="navidrome_server_url_hint">https://music.example.com</string>
+    <string name="navidrome_username">Username</string>
+    <string name="navidrome_password">Password</string>
+    <string name="navidrome_configure_server">Configure server</string>
+    <string name="navidrome_test_connection">Test connection</string>
+    <string name="navidrome_connection_success">Connected to Navidrome server</string>
+    <string name="navidrome_connection_failed">Connection failed: %1$s</string>
+    <string name="navidrome_not_configured_title">Navidrome is not configured</string>
+    <string name="navidrome_not_configured_message">Set your server URL, username, and password in Settings → Integrations → Navidrome.</string>
+    <string name="navidrome_albums">Albums</string>
+    <string name="navidrome_artists">Artists</string>
+    <string name="navidrome_playlists">Playlists</string>
+    <string name="navidrome_search_placeholder">Search Navidrome</string>
+    <string name="navidrome_play_all">Play all</string>
+    <string name="navidrome_configured_summary">Configured (%1$s)</string>
 </resources>

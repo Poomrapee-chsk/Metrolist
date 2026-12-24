@@ -117,6 +117,7 @@ import com.metrolist.shared.ui.components.FabMenuPopup
 import com.metrolist.shared.ui.components.LibraryItemContainer
 import com.metrolist.shared.ui.components.PlaylistDeleteConfirmation
 import com.metrolist.shared.ui.components.PopupContent
+import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.ScrollingAddButton
 import com.metrolist.shared.ui.components.images.AsyncImage
@@ -131,6 +132,7 @@ import com.metrolist.shared.ui.screens.LibraryAutoPlaylist
 import com.metrolist.shared.ui.screens.LibraryContent
 import com.metrolist.shared.ui.screens.LibraryContentText
 import com.metrolist.shared.ui.screens.LibraryFilter
+import com.metrolist.shared.ui.screens.NavidromeLibraryContent
 import com.metrolist.shared.ui.screens.libraryAutoPlaylists
 import com.metrolist.shared.ui.screens.libraryContentText
 import com.metrolist.shared.ui.screens.localizedHiddenLibraryItem
@@ -169,6 +171,8 @@ fun LibraryScreen(
                     LibraryFilterType.DOWNLOADED -> LibraryFilter.DOWNLOADED
 
                     LibraryFilterType.LIKED -> LibraryFilter.LIKED
+
+                    LibraryFilterType.NAVIDROME -> LibraryFilter.NAVIDROME
                 },
             )
         }
@@ -198,40 +202,58 @@ fun LibraryScreen(
     val hiddenItems = remember(hiddenItemVersion) { HiddenLibraryItems.all() }
     val autoPlaylists = libraryAutoPlaylists()
 
+    val onFilterChange: (LibraryFilter?) -> Unit = {
+        selectedFilter = it
+        Settings.shared.libraryFilter =
+            when (it) {
+                null -> LibraryFilterType.ALL
+                LibraryFilter.TRACKS -> LibraryFilterType.TRACKS
+                LibraryFilter.PLAYLISTS -> LibraryFilterType.PLAYLISTS
+                LibraryFilter.ARTISTS -> LibraryFilterType.ARTISTS
+                LibraryFilter.ALBUMS -> LibraryFilterType.ALBUMS
+                LibraryFilter.PODCASTS -> LibraryFilterType.PODCASTS
+                LibraryFilter.DOWNLOADED -> LibraryFilterType.DOWNLOADED
+                LibraryFilter.LIKED -> LibraryFilterType.LIKED
+                LibraryFilter.NAVIDROME -> LibraryFilterType.NAVIDROME
+            }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            LibraryContent(
-                presentation = LibraryContentState.presentation,
-                text = libraryContentText(),
-                items = items,
-                albumItems = LibraryContentState.libraryAlbums,
-                downloadedItems = LibraryContentState.downloadedSongs,
-                downloadedAlbums = LibraryContentState.downloadedAlbums,
-                downloadedCollectionSongIds = LibraryContentState.downloadedCollectionSongIds,
-                autoPlaylists = autoPlaylists,
-                hiddenItemKeys = hiddenItemKeys,
-                isLoading = LibraryContentState.isLibraryLoading,
-                error = LibraryContentState.libraryError,
-                onRetry = { LibraryContentState.fetchLibraryData(force = true) },
-                isGridView = isGridView,
-                selectedFilter = selectedFilter,
-                manualOrder = manualOrder,
-                topPadding = MdSpacing.sm,
-                useGridItemSize = false,
-                onFilterChange = {
-                    selectedFilter = it
-                    Settings.shared.libraryFilter =
-                        when (it) {
-                            null -> LibraryFilterType.ALL
-                            LibraryFilter.TRACKS -> LibraryFilterType.TRACKS
-                            LibraryFilter.PLAYLISTS -> LibraryFilterType.PLAYLISTS
-                            LibraryFilter.ARTISTS -> LibraryFilterType.ARTISTS
-                            LibraryFilter.ALBUMS -> LibraryFilterType.ALBUMS
-                            LibraryFilter.PODCASTS -> LibraryFilterType.PODCASTS
-                            LibraryFilter.DOWNLOADED -> LibraryFilterType.DOWNLOADED
-                            LibraryFilter.LIKED -> LibraryFilterType.LIKED
-                        }
-                },
+            if (selectedFilter == LibraryFilter.NAVIDROME && Settings.shared.navidromeEnabled) {
+                val text = libraryContentText()
+                ChipShelf(
+                    options = listOf(LibraryFilter.NAVIDROME),
+                    selectedOption = selectedFilter,
+                    onSelectionChange = onFilterChange,
+                    label = { text.filterLabels.getValue(it) },
+                    modifier = Modifier.padding(top = MdSpacing.sm, start = MdSpacing.sm, end = MdSpacing.sm),
+                )
+                NavidromeLibraryContent(
+                    onPlaySongs = { songs, index -> PlayerState.playTrack(songs[index], songs) },
+                    currentSongId = PlayerState.currentTrack?.id,
+                    isPlaying = PlayerState.isPlaying,
+                )
+            } else {
+                LibraryContent(
+                    presentation = LibraryContentState.presentation,
+                    text = libraryContentText(),
+                    items = items,
+                    albumItems = LibraryContentState.libraryAlbums,
+                    downloadedItems = LibraryContentState.downloadedSongs,
+                    downloadedAlbums = LibraryContentState.downloadedAlbums,
+                    downloadedCollectionSongIds = LibraryContentState.downloadedCollectionSongIds,
+                    autoPlaylists = autoPlaylists,
+                    hiddenItemKeys = hiddenItemKeys,
+                    isLoading = LibraryContentState.isLibraryLoading,
+                    error = LibraryContentState.libraryError,
+                    onRetry = { LibraryContentState.fetchLibraryData(force = true) },
+                    isGridView = isGridView,
+                    selectedFilter = selectedFilter,
+                    manualOrder = manualOrder,
+                    topPadding = MdSpacing.sm,
+                    useGridItemSize = false,
+                    onFilterChange = onFilterChange,
                 onGridViewChange = {
                     Settings.shared.setLibraryGridView(gridFilter, it)
                 },
@@ -402,6 +424,7 @@ fun LibraryScreen(
                     }
                 },
             )
+            }
         }
         VerticalScrollbar(
             adapter = rememberScrollbarAdapter(activeLibraryGridState),

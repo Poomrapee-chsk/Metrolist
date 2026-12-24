@@ -58,6 +58,8 @@ import com.metrolist.shared.api.lastfm.LastFM
 import com.metrolist.shared.api.lastfm.LastFmLoginFailure
 import com.metrolist.shared.api.lastfm.lastFmLoginFailure
 import com.metrolist.shared.api.listenbrainz.ListenBrainz
+import com.metrolist.shared.api.navidrome.NavidromeClient
+import com.metrolist.shared.api.navidrome.NavidromeRepository
 import com.metrolist.shared.api.teal.TealFm
 import com.metrolist.shared.discord.DiscordActivity
 import com.metrolist.shared.discord.DiscordActivityBuilder
@@ -831,11 +833,69 @@ private fun buildIntegrationsRegistry(
             groups(carLightsGroups)
         }
     }
+    var showNavidromeConfigDialog by remember { mutableStateOf(false) }
+    val navidromeConfigured = settings.navidromeServerUrl.isNotBlank() && settings.navidromeUsername.isNotBlank()
+    val navidromeSubtitle =
+        settingsPageSubtitle(
+            stringResource(Res.string.navidrome_overview),
+            integrationStatus(
+                settings.navidromeEnabled,
+                settings.navidromeUsername.takeIf { navidromeConfigured },
+                requiresAccount = true,
+            ),
+        )
+
+    builder.page(
+        id = SettingsPageId.NAVIDROME,
+        title = stringResource(Res.string.navidrome),
+        subtitle = navidromeSubtitle,
+        icon = MetrolistIcons.Outlined.Storage,
+        tone = SettingsTone.TEAL,
+    ) {
+        group("navidromeToggle", "") {
+            switch(
+                id = "navidromeEnabled",
+                title = stringResource(Res.string.navidrome_enable),
+                description = stringResource(Res.string.navidrome_enable_description),
+                checked = settings.navidromeEnabled,
+            ) {
+                settings.navidromeEnabled = it
+                NavidromeRepository.notifyConfigChanged()
+            }
+        }
+        group("navidromeServer", stringResource(Res.string.account), enabled = settings.navidromeEnabled) {
+            action(
+                id = "navidromeConfigure",
+                title = stringResource(Res.string.navidrome_configure_server),
+                description =
+                    if (navidromeConfigured) {
+                        stringResource(Res.string.navidrome_configured_summary, settings.navidromeServerUrl)
+                    } else {
+                        stringResource(Res.string.navidrome_not_configured_title)
+                    },
+            ) {
+                showNavidromeConfigDialog = true
+            }
+        }
+    }
+
+    if (showNavidromeConfigDialog) {
+        NavidromeConfigDialog(
+            settings = settings,
+            onDismiss = { showNavidromeConfigDialog = false },
+            onSaved = {
+                showNavidromeConfigDialog = false
+                NavidromeRepository.notifyConfigChanged()
+            },
+        )
+    }
+
     builder.rootGroup(
         stringResource(Res.string.integrations),
         *listOfNotNull(
             SettingsPageId.DISCORD,
             SettingsPageId.SCROBBLING,
+            SettingsPageId.NAVIDROME,
             SettingsPageId.DEVICE_CONNECT.takeIf { host.deviceConnect != null },
             SettingsPageId.REMOTE_API.takeIf { remoteApiSupported },
             SettingsPageId.LISTEN_TOGETHER.takeIf { host.listenTogetherManager != null || host.onOpenListenTogether != null },
@@ -843,6 +903,120 @@ private fun buildIntegrationsRegistry(
         ).toTypedArray(),
     )
     return builder.build()
+}
+
+@Composable
+private fun NavidromeConfigDialog(
+    settings: Settings,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val serverUrl = remember { TextFieldState(settings.navidromeServerUrl) }
+    val username = remember { TextFieldState(settings.navidromeUsername) }
+    val password = remember { TextFieldState(settings.navidromePassword) }
+    var testing by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+    val successText = stringResource(Res.string.navidrome_connection_success)
+
+    AlertDialog(
+        onDismissRequest = { if (!testing) onDismiss() },
+        title = { Text(stringResource(Res.string.navidrome_configure_server)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    state = serverUrl,
+                    label = { Text(stringResource(Res.string.navidrome_server_url)) },
+                    placeholder = { Text(stringResource(Res.string.navidrome_server_url_hint)) },
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    state = username,
+                    label = { Text(stringResource(Res.string.navidrome_username)) },
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedSecureTextField(
+                    state = password,
+                    label = { Text(stringResource(Res.string.navidrome_password)) },
+                    textObfuscationMode = TextObfuscationMode.RevealLastTyped,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (statusMessage != null) {
+                    Text(
+                        text = statusMessage.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    TextButton(
+                        enabled = !testing,
+                        onClick = {
+                            testing = true
+                            statusMessage = null
+                            isError = false
+                            scope.launch {
+                                val result =
+                                    NavidromeRepository.testConnection(
+                                        serverUrl = serverUrl.text.toString(),
+                                        username = username.text.toString(),
+                                        password = password.text.toString(),
+                                    )
+                                testing = false
+                                result.fold(
+                                    onSuccess = {
+                                        isError = false
+                                        statusMessage = successText
+                                    },
+                                    onFailure = { err ->
+                                        isError = true
+                                        statusMessage = err.message ?: err::class.simpleName.orEmpty()
+                                    },
+                                )
+                            }
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        if (testing) {
+                            LoadingIndicator(modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(stringResource(Res.string.navidrome_test_connection))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !testing,
+                onClick = {
+                    settings.navidromeServerUrl = NavidromeClient.normalizeBaseUrl(serverUrl.text.toString())
+                    settings.navidromeUsername = username.text.toString().trim()
+                    settings.navidromePassword = password.text.toString()
+                    onSaved()
+                },
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(stringResource(Res.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !testing,
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(stringResource(Res.string.cancel))
+            }
+        },
+    )
 }
 
 @Composable

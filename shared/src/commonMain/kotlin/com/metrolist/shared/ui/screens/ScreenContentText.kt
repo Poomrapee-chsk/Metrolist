@@ -166,6 +166,7 @@ fun libraryContentText() =
                 LibraryFilter.PODCASTS to stringResource(Res.string.podcasts),
                 LibraryFilter.DOWNLOADED to stringResource(Res.string.filter_downloaded),
                 LibraryFilter.LIKED to stringResource(Res.string.liked),
+                LibraryFilter.NAVIDROME to stringResource(Res.string.navidrome),
             ),
         sortLabels =
             mapOf(

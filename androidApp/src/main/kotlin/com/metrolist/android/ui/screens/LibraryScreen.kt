@@ -163,6 +163,7 @@ import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.screens.LibraryAutoPlaylist
 import com.metrolist.shared.ui.screens.LibraryContent
 import com.metrolist.shared.ui.screens.LibraryFilter
+import com.metrolist.shared.ui.screens.NavidromeLibraryContent
 import com.metrolist.shared.ui.screens.libraryAutoPlaylists
 import com.metrolist.shared.ui.screens.libraryContentText
 import com.metrolist.shared.ui.screens.rememberLibrarySearchScrollState
@@ -266,13 +267,17 @@ fun LibraryScreen(
                     LibraryFilterType.LIKED -> {
                         LibraryFilter.LIKED
                     }
+
+                    LibraryFilterType.NAVIDROME -> {
+                        LibraryFilter.NAVIDROME
+                    }
                 },
             )
         }
     var selectedPodcastTab by rememberSaveable { mutableStateOf<PodcastLibraryTab?>(null) }
     var lastRegularLibraryFilter by
         remember {
-            mutableStateOf(selectedFilter.takeUnless { it == LibraryFilter.PODCASTS })
+            mutableStateOf(selectedFilter.takeUnless { it == LibraryFilter.PODCASTS || it == LibraryFilter.NAVIDROME })
         }
 
     BackHandler(enabled = rootActive && selectedFilter != null) {
@@ -454,7 +459,7 @@ fun LibraryScreen(
 
     val onFilterChange: (LibraryFilter?) -> Unit = {
         selectedFilter = it
-        if (it != LibraryFilter.PODCASTS) lastRegularLibraryFilter = it
+        if (it != LibraryFilter.PODCASTS && it != LibraryFilter.NAVIDROME) lastRegularLibraryFilter = it
         Settings.shared.libraryFilter =
             when (it) {
                 null -> LibraryFilterType.ALL
@@ -465,48 +470,83 @@ fun LibraryScreen(
                 LibraryFilter.PODCASTS -> LibraryFilterType.PODCASTS
                 LibraryFilter.DOWNLOADED -> LibraryFilterType.DOWNLOADED
                 LibraryFilter.LIKED -> LibraryFilterType.LIKED
+                LibraryFilter.NAVIDROME -> LibraryFilterType.NAVIDROME
             }
     }
 
     val motionScheme = MaterialTheme.motionScheme
     val content: @Composable () -> Unit = {
+        val specialView =
+            when {
+                selectedFilter == LibraryFilter.PODCASTS && !Settings.shared.hidePodcasts -> LibraryFilter.PODCASTS
+                selectedFilter == LibraryFilter.NAVIDROME && Settings.shared.navidromeEnabled -> LibraryFilter.NAVIDROME
+                else -> null
+            }
         AnimatedContent(
-            targetState = selectedFilter == LibraryFilter.PODCASTS && !Settings.shared.hidePodcasts,
+            targetState = specialView,
             transitionSpec = {
                 fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
             },
-            label = "libraryPodcastContent",
-        ) { showingPodcastLibrary ->
-            if (showingPodcastLibrary) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(top = topPadding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val text = libraryContentText()
-                    ChipShelf(
-                        options = listOf(LibraryFilter.PODCASTS),
-                        selectedOption = selectedFilter,
-                        onSelectionChange = onFilterChange,
-                        label = { text.filterLabels.getValue(it) },
-                        modifier = Modifier.padding(top = 1.dp),
-                        trailingContent = {
-                            PodcastLibraryTabChips(
-                                selectedTab = selectedPodcastTab,
-                                onSelected = { selectedPodcastTab = it },
-                            )
-                        },
-                    )
-                    PodcastLibraryScreen(
-                        selectedTab = selectedPodcastTab,
-                        onNavigateToPodcast = onNavigateToPodcast,
-                        onNavigateToArtist = onNavigateToArtist,
-                        onNavigateToAutoPlaylist = onNavigateToAutoPlaylist ?: {},
-                    )
+            label = "librarySpecialContent",
+        ) { activeSpecialFilter ->
+            when (activeSpecialFilter) {
+                LibraryFilter.PODCASTS -> {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(top = topPadding),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val text = libraryContentText()
+                        ChipShelf(
+                            options = listOf(LibraryFilter.PODCASTS),
+                            selectedOption = selectedFilter,
+                            onSelectionChange = onFilterChange,
+                            label = { text.filterLabels.getValue(it) },
+                            modifier = Modifier.padding(top = 1.dp),
+                            trailingContent = {
+                                PodcastLibraryTabChips(
+                                    selectedTab = selectedPodcastTab,
+                                    onSelected = { selectedPodcastTab = it },
+                                )
+                            },
+                        )
+                        PodcastLibraryScreen(
+                            selectedTab = selectedPodcastTab,
+                            onNavigateToPodcast = onNavigateToPodcast,
+                            onNavigateToArtist = onNavigateToArtist,
+                            onNavigateToAutoPlaylist = onNavigateToAutoPlaylist ?: {},
+                        )
+                    }
                 }
-            } else {
+
+                LibraryFilter.NAVIDROME -> {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(top = topPadding),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val text = libraryContentText()
+                        ChipShelf(
+                            options = listOf(LibraryFilter.NAVIDROME),
+                            selectedOption = selectedFilter,
+                            onSelectionChange = onFilterChange,
+                            label = { text.filterLabels.getValue(it) },
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                        NavidromeLibraryContent(
+                            onPlaySongs = { songs, index -> playerConnection?.playQueue(songs, index) },
+                            currentSongId = currentSong?.id,
+                            isPlaying = isPlaying,
+                            bottomPadding = miniPlayerInset,
+                        )
+                    }
+                }
+
+                else -> {
                 LibraryContent(
                     presentation = viewModel.shared.presentation,
                     text = libraryContentText(),
