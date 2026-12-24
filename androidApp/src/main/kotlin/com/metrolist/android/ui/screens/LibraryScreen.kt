@@ -547,99 +547,100 @@ fun LibraryScreen(
                 }
 
                 else -> {
-                LibraryContent(
-                    presentation = viewModel.shared.presentation,
-                    text = libraryContentText(),
-                    items = uiState.items,
-                    albumItems = uiState.albums,
-                    downloadedItems = uiState.downloadedSongs,
-                    downloadedAlbums = uiState.downloadedAlbums,
-                    downloadedCollectionSongIds = uiState.downloadedCollectionSongIds,
-                    autoPlaylists = autoPlaylists,
-                    hiddenItemKeys = hiddenItemKeys,
-                    isLoading = uiState.isLoading,
-                    error = uiState.error,
-                    onRetry = { viewModel.shared.refresh() },
-                    isGridView = isGridView,
-                    selectedFilter = lastRegularLibraryFilter,
-                    manualOrder = manualOrder,
-                    topPadding = topPadding,
-                    onFilterChange = onFilterChange,
-                    onGridViewChange = {
-                        Settings.shared.setLibraryGridView(regularGridFilter, it)
-                    },
-                    onManualOrderChange = {
-                        manualOrder = it
-                        Settings.shared.libraryManualOrder = it
-                    },
-                    onItemClick = { item ->
-                        handleItemClick(
-                            item,
-                            onNavigateToAlbum,
-                            onNavigateToArtist,
-                            onNavigateToPlaylist,
-                            onNavigateToPodcast,
-                            playerConnection,
-                            scope,
-                        )
-                    },
-                    onPlaySongs = { songs, index -> playerConnection?.playQueue(songs, index) },
-                    currentSongId = currentSong?.id,
-                    isPlaying = isPlaying,
-                    onAutoPlaylistClick = {
-                        if (it == "uploaded") UploadNotificationState.markSeen()
-                        onNavigateToAutoPlaylist?.invoke(it)
-                    },
-                    onPlayAlbum = { album ->
-                        withSongs(album) { songs ->
-                            playerConnection?.playQueue(songs, queueTitle = album.title, finite = true)
-                        }
-                    },
-                    searchQuery = searchQuery,
-                    isSearchOpen = isSearchOpen,
-                    onSearchQueryChange = {
-                        searchQuery = it
-                        viewModel.shared.setSearchQuery(it)
-                    },
-                    onSearchToggle = { isSearchOpen = !isSearchOpen },
-                    contentMatchedSongs = contentMatchedSongs,
-                    contentSearchHasMore = contentSearchHasMore,
-                    onLoadMoreContentMatches = viewModel.shared::loadMoreContentMatches,
-                    onSearchDescendingChange = viewModel.shared::setSearchDescending,
-                    itemContainer = { hiddenItem, item, isGridView, onClick, itemContent ->
-                        val content: @Composable () -> Unit = {
-                            LibraryItemContainer(
-                                isGridView = isGridView,
-                                onMenuClick = { menuItem = hiddenItem to item },
-                                modifier =
-                                    Modifier.combinedClickable(
-                                        onClick = onClick,
-                                        onLongClickLabel = moreOptionsLabel,
-                                        onLongClick = { menuItem = hiddenItem to item },
-                                    ),
-                                content = itemContent,
+                    LibraryContent(
+                        presentation = viewModel.shared.presentation,
+                        text = libraryContentText(),
+                        items = uiState.items,
+                        albumItems = uiState.albums,
+                        downloadedItems = uiState.downloadedSongs,
+                        downloadedAlbums = uiState.downloadedAlbums,
+                        downloadedCollectionSongIds = uiState.downloadedCollectionSongIds,
+                        autoPlaylists = autoPlaylists,
+                        hiddenItemKeys = hiddenItemKeys,
+                        isLoading = uiState.isLoading,
+                        error = uiState.error,
+                        onRetry = { viewModel.shared.refresh() },
+                        isGridView = isGridView,
+                        selectedFilter = lastRegularLibraryFilter,
+                        manualOrder = manualOrder,
+                        topPadding = topPadding,
+                        onFilterChange = onFilterChange,
+                        onGridViewChange = {
+                            Settings.shared.setLibraryGridView(regularGridFilter, it)
+                        },
+                        onManualOrderChange = {
+                            manualOrder = it
+                            Settings.shared.libraryManualOrder = it
+                        },
+                        onItemClick = { item ->
+                            handleItemClick(
+                                item,
+                                onNavigateToAlbum,
+                                onNavigateToArtist,
+                                onNavigateToPlaylist,
+                                onNavigateToPodcast,
+                                playerConnection,
+                                scope,
                             )
-                        }
-                        if (item is SongItem || item is AlbumItem || item is ArtistItem || item is PlaylistItem) {
-                            SwipeGestureHandler(
-                                onSwipeLeft = { queue(item, playNext = false) },
-                                onSwipeRight = { queue(item, playNext = true) },
-                                enabled =
-                                    playerConnection != null &&
-                                        Settings.shared.swipeToSong &&
-                                        ((item is SongItem && !item.isUnavailable && !isGridView) || searchQuery.isNotBlank()) &&
-                                        !isGuestPlaybackLocked,
-                                shape = gridCellShape(),
-                                content = content,
-                            )
-                        } else {
-                            content()
-                        }
-                    },
-                    bottomPadding = miniPlayerInset,
-                    extraBottomPadding = 0.dp,
-                    scrollState = activeLibraryGridState,
-                )
+                        },
+                        onPlaySongs = { songs, index -> playerConnection?.playQueue(songs, index) },
+                        currentSongId = currentSong?.id,
+                        isPlaying = isPlaying,
+                        onAutoPlaylistClick = {
+                            if (it == "uploaded") UploadNotificationState.markSeen()
+                            onNavigateToAutoPlaylist?.invoke(it)
+                        },
+                        onPlayAlbum = { album ->
+                            withSongs(album) { songs ->
+                                playerConnection?.playQueue(songs, queueTitle = album.title, finite = true)
+                            }
+                        },
+                        searchQuery = searchQuery,
+                        isSearchOpen = isSearchOpen,
+                        onSearchQueryChange = {
+                            searchQuery = it
+                            viewModel.shared.setSearchQuery(it)
+                        },
+                        onSearchToggle = { isSearchOpen = !isSearchOpen },
+                        contentMatchedSongs = contentMatchedSongs,
+                        contentSearchHasMore = contentSearchHasMore,
+                        onLoadMoreContentMatches = viewModel.shared::loadMoreContentMatches,
+                        onSearchDescendingChange = viewModel.shared::setSearchDescending,
+                        itemContainer = { hiddenItem, item, isGridView, onClick, itemContent ->
+                            val content: @Composable () -> Unit = {
+                                LibraryItemContainer(
+                                    isGridView = isGridView,
+                                    onMenuClick = { menuItem = hiddenItem to item },
+                                    modifier =
+                                        Modifier.combinedClickable(
+                                            onClick = onClick,
+                                            onLongClickLabel = moreOptionsLabel,
+                                            onLongClick = { menuItem = hiddenItem to item },
+                                        ),
+                                    content = itemContent,
+                                )
+                            }
+                            if (item is SongItem || item is AlbumItem || item is ArtistItem || item is PlaylistItem) {
+                                SwipeGestureHandler(
+                                    onSwipeLeft = { queue(item, playNext = false) },
+                                    onSwipeRight = { queue(item, playNext = true) },
+                                    enabled =
+                                        playerConnection != null &&
+                                            Settings.shared.swipeToSong &&
+                                            ((item is SongItem && !item.isUnavailable && !isGridView) || searchQuery.isNotBlank()) &&
+                                            !isGuestPlaybackLocked,
+                                    shape = gridCellShape(),
+                                    content = content,
+                                )
+                            } else {
+                                content()
+                            }
+                        },
+                        bottomPadding = miniPlayerInset,
+                        extraBottomPadding = 0.dp,
+                        scrollState = activeLibraryGridState,
+                    )
+                }
             }
         }
     }
