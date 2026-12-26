@@ -747,7 +747,7 @@ fun MetrolistApp(
         val playerViewModel: PlayerViewModel = koinInject()
         val downloadManager: SongDownloadManager = koinInject()
         val database: MusicDatabase = koinInject()
-        RemoteApiHost(database, playbackController)
+        RemoteApiHost(database, playbackController, playerConnection)
         val downloadedSongIds by
             remember(database) {
                 database.observeDownloadedSongIds().distinctUntilChanged().map { ids ->

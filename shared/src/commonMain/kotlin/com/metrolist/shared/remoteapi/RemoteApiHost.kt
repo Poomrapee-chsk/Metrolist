@@ -11,9 +11,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.db.MusicDatabase
+import com.metrolist.shared.playback.PlayerSession
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.ui.playback.PlaybackController
+import com.metrolist.shared.ui.theme.currentAppLocaleList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,11 +40,12 @@ object RemoteApiStatus {
     }
 }
 
-/** Runs the remote API server while the app UI is alive and the setting is on. */
+/** Runs the remote API server while the app UI is alive and the setting is on. The web remote needs [playerSession]. */
 @Composable
 fun RemoteApiHost(
     database: MusicDatabase,
     playbackController: PlaybackController,
+    playerSession: PlayerSession? = null,
 ) {
     if (!remoteApiSupported) return
     val settings = Settings.shared
@@ -58,16 +61,23 @@ fun RemoteApiHost(
     val allowNetwork = settings.remoteApiAllowNetwork
     val port = settings.remoteApiPort
     val operations =
-        remember(database, playbackController) { RemoteApi(database, GlobalYouTubeRepository.instance, playbackController).operations }
+        remember(database, playbackController, playerSession) {
+            RemoteApi(database, GlobalYouTubeRepository.instance, playbackController, playerSession).operations
+        }
     val clients = remember { ApiClientStore(settings) }
+    val languageTag = currentAppLocaleList()[0].toLanguageTag()
     val service =
-        remember(operations, clients) {
+        remember(operations, clients, playerSession, languageTag) {
             RemoteApiService(
                 api = operations,
                 clients = clients,
                 mcp = McpAdapter(operations, BuildConfig.APP_VERSION),
                 allowNetwork = { settings.remoteApiAllowNetwork },
                 mcpEnabled = { settings.remoteApiMcpEnabled },
+                webRemote =
+                    playerSession?.let {
+                        WebRemote(clients, WebRemotePairing.shared, { webRemoteStrings(languageTag) }) { settings.remoteApiWebEnabled }
+                    },
             )
         }
     DisposableEffect(allowNetwork, port, service) {

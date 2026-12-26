@@ -22,8 +22,11 @@ class ApiRequest(
     val method: String,
     val path: String,
     val fromLoopback: Boolean,
-    val hasOrigin: Boolean,
+    /** The Origin header, which browsers send and scripts do not. */
+    val origin: String?,
     val authorization: String?,
+    val host: String? = null,
+    val userAgent: String? = null,
     val mcpProtocolVersion: String? = null,
     /** Returns the body text, or null when it is larger than [REMOTE_API_MAX_BODY_BYTES]. */
     val readBody: suspend () -> String?,
@@ -31,14 +34,17 @@ class ApiRequest(
 
 class ApiResponse(
     val status: Int,
-    /** A JSON document, or null for an empty response. */
+    /** The response text, or null for an empty response. */
     val body: String? = null,
+    val contentType: String = "application/json",
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /**
- * Routing and authorization for every transport. A request is refused when it carries an Origin header or comes
- * from another device while remote access is off, and otherwise needs the token of an authorised client. Only then
- * does it reach an operation, either as a JSON endpoint or, when the adapter is on, as an MCP tool call.
+ * Routing and authorization for every transport. A request is refused when it comes from another device while remote
+ * access is off, or from a web page other than the web remote. Apart from the web remote's own page and pairing, it
+ * then needs the token of an authorised client. Only then does it reach an operation, either as a JSON endpoint or,
+ * when the adapter is on, as an MCP tool call.
  */
 class RemoteApiService(
     private val api: ApiOperations,
@@ -46,13 +52,17 @@ class RemoteApiService(
     private val mcp: McpAdapter,
     private val allowNetwork: () -> Boolean,
     private val mcpEnabled: () -> Boolean,
+    private val webRemote: WebRemote? = null,
 ) {
     suspend fun handle(request: ApiRequest): ApiResponse {
-        // Browsers send Origin; refusing it keeps web pages, including DNS rebinding, away from the server.
-        if (request.hasOrigin) return ApiResponse(FORBIDDEN)
         if (!request.fromLoopback && !allowNetwork()) return ApiResponse(FORBIDDEN)
-        if (clients.authenticate(request.authorization) == null) return ApiResponse(UNAUTHORIZED)
+        val web = webRemote?.takeIf { it.isEnabled }
+        // Browsers send Origin; refusing it keeps other web pages away from the server. A page that rebinds its DNS name
+        // here does look like the web remote, but the browser keeps the paired token from it, so it gets no further.
+        if (request.origin != null && (web == null || !request.isSameOrigin())) return ApiResponse(FORBIDDEN)
         val path = request.path.substringBefore('?').trimEnd('/')
+        web?.handle(request, path)?.let { return it }
+        if (clients.authenticate(request.authorization) == null) return ApiResponse(UNAUTHORIZED)
         return when {
             path == REMOTE_API_MCP_PATH -> {
                 if (mcpEnabled()) handleMcp(request) else ApiResponse(NOT_FOUND)
@@ -75,6 +85,10 @@ class RemoteApiService(
             }
         }
     }
+
+    // The scheme is left out because a reverse proxy may add HTTPS in front of this server.
+    private fun ApiRequest.isSameOrigin(): Boolean =
+        !host.isNullOrEmpty() && origin?.substringAfter("://", missingDelimiterValue = "").equals(host, ignoreCase = true)
 
     private suspend fun handleMcp(request: ApiRequest): ApiResponse {
         // This server never pushes messages, so it offers no SSE stream or session to delete.

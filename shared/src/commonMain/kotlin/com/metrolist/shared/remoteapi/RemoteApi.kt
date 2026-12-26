@@ -6,6 +6,7 @@
 package com.metrolist.shared.remoteapi
 
 import com.metrolist.shared.api.YouTubeRepository
+import com.metrolist.shared.api.navidrome.isNavidromeSongId
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.db.entities.toSongItem
@@ -13,6 +14,7 @@ import com.metrolist.shared.db.hasCompleteStoredSongs
 import com.metrolist.shared.model.SearchFilter
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.playlistLibraryKey
+import com.metrolist.shared.playback.PlayerSession
 import com.metrolist.shared.playlist.LibraryBookmarkMutations
 import com.metrolist.shared.playlistimport.ImportException
 import com.metrolist.shared.playlistimport.PlaylistImportManager
@@ -38,6 +40,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -122,6 +125,7 @@ class RemoteApi(
     private val database: MusicDatabase,
     private val repository: YouTubeRepository,
     private val playback: PlaybackController,
+    session: PlayerSession? = null,
 ) {
     private val importManager = PlaylistImportManager(database, repository)
 
@@ -216,7 +220,7 @@ class RemoteApi(
                     inputSchema = objectSchema {},
                     handler = { nowPlaying() },
                 ),
-            ),
+            ) + session?.let { PlayerOperations(it, playback, ::songsForVideoIds).list }.orEmpty(),
         )
 
     private suspend fun searchSongs(arguments: JsonObject): JsonElement {
@@ -330,10 +334,7 @@ class RemoteApi(
 
     private suspend fun play(arguments: JsonObject): JsonElement {
         val playlistId = arguments.string("playlist_id")
-        val videoIds =
-            (arguments["video_ids"] as? JsonArray)
-                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
-                .orEmpty()
+        val videoIds = arguments.strings("video_ids")
         if (playlistId == null && videoIds.isEmpty()) throw ApiException("Pass playlist_id or video_ids.")
 
         val (requestId, initialGeneration) =
@@ -482,13 +483,15 @@ class RemoteApi(
     }
 }
 
-private fun SongItem.toJson(): JsonObject =
+internal fun SongItem.toJson(): JsonObject =
     buildJsonObject {
         put("video_id", id)
         put("title", title)
         put("artists", artists.joinToString(", ") { it.name })
         album?.let { put("album", it.name) }
         duration?.let { put("duration_seconds", it) }
+        // Navidrome artwork URLs carry the server login, so they never leave the app.
+        thumbnail?.takeIf { it.startsWith("https://") && !isNavidromeSongId(id) }?.let { put("artwork_url", it) }
     }
 
 private fun PlaylistEntity.toJson(songCount: Int?): JsonObject =
@@ -500,15 +503,22 @@ private fun PlaylistEntity.toJson(songCount: Int?): JsonObject =
         browseId?.let { put("youtube_playlist_id", it) }
     }
 
-private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
+internal fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
 
-private fun JsonObject.requireString(key: String): String = string(key) ?: throw ApiException("Missing required argument: $key")
+internal fun JsonObject.requireString(key: String): String = string(key) ?: throw ApiException("Missing required argument: $key")
 
-private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+internal fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
 
-private fun JsonObject.boolean(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
+internal fun JsonObject.double(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
 
-private class SchemaBuilder {
+internal fun JsonObject.boolean(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
+
+internal fun JsonObject.strings(key: String): List<String> =
+    (this[key] as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+        .orEmpty()
+
+internal class SchemaBuilder {
     val properties = mutableMapOf<String, JsonElement>()
 
     fun objectProperty(
@@ -527,6 +537,11 @@ private class SchemaBuilder {
         name: String,
         description: String,
     ) = property(name, "integer", description)
+
+    fun numberProperty(
+        name: String,
+        description: String,
+    ) = property(name, "number", description)
 
     fun booleanProperty(
         name: String,
@@ -560,7 +575,7 @@ private class SchemaBuilder {
     }
 }
 
-private fun objectSchema(
+internal fun objectSchema(
     required: List<String> = emptyList(),
     content: SchemaBuilder.() -> Unit,
 ): JsonObject {

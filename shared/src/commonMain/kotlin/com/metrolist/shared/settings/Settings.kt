@@ -210,6 +210,7 @@ import com.metrolist.shared.constants.RemoteApiClientsKey
 import com.metrolist.shared.constants.RemoteApiEnabledKey
 import com.metrolist.shared.constants.RemoteApiMcpEnabledKey
 import com.metrolist.shared.constants.RemoteApiPortKey
+import com.metrolist.shared.constants.RemoteApiWebEnabledKey
 import com.metrolist.shared.constants.ReplaceSystemPreviousWithLikeKey
 import com.metrolist.shared.constants.ResumeOnBluetoothConnectKey
 import com.metrolist.shared.constants.ResumeOnOpenModeKey
@@ -926,6 +927,7 @@ class Settings(
 
     var remoteApiEnabled by preference(RemoteApiEnabledKey, false)
     var remoteApiMcpEnabled by preference(RemoteApiMcpEnabledKey, false)
+    var remoteApiWebEnabled by preference(RemoteApiWebEnabledKey, false)
     var remoteApiAllowNetwork by preference(RemoteApiAllowNetworkKey, false)
     var remoteApiPort by preference(RemoteApiPortKey, DEFAULT_REMOTE_API_PORT)
     var remoteApiClients by preference(RemoteApiClientsKey, "")
@@ -1666,6 +1668,7 @@ class Settings(
                     DeviceConnectExperimentalEnabledKey,
                     RemoteApiEnabledKey,
                     RemoteApiMcpEnabledKey,
+                    RemoteApiWebEnabledKey,
                     RemoteApiAllowNetworkKey,
                     "deviceConnectDeviceId",
                     "deviceConnectLastUsedDeviceId",

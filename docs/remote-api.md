@@ -1,6 +1,6 @@
 # Remote API
 
-Android and desktop can expose a local HTTP API so scripts and AI assistants can search songs, build playlists and control playback. The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) is an optional adapter on top of the same operations. Both are off by default and live in Integrations > Remote API. iOS does not offer them.
+Android and desktop can expose a local HTTP API so scripts and AI assistants can search songs, build playlists and control playback. The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) is an optional adapter on top of the same operations. On Android, a [web remote](#web-remote) controls playback from a browser. All are off by default and live in Integrations > Remote API. iOS does not offer them.
 
 The server runs inside the app process while the main UI exists, so it stops when Metrolist is closed. To reach the API from another device, use your own network, VPN or SSH tunnel.
 
@@ -17,7 +17,7 @@ The server runs inside the app process while the main UI exists, so it stops whe
 
 The listener can fail to start, for example when the port is taken. The page then shows the error and the app keeps running.
 
-Credentials are kept in the secure settings (platform secret store on desktop) and are not included in backups. Requests that carry an `Origin` header are refused, which keeps web pages and DNS-rebinding attacks away.
+Credentials are kept in the secure settings (platform secret store on desktop) and are not included in backups. Requests that carry an `Origin` header are refused, which keeps web pages away. The only exception is the web remote's own origin, and only while it is on.
 
 ## Network access
 
@@ -47,9 +47,29 @@ curl -H "Authorization: Bearer <token>" -d '{"query":"Daft Punk One More Time"}'
 | `playback_control` | `pause`, `resume`, `toggle`, `next` or `previous`. `pause` and `resume` act on the playback intent, so they are safe while a track loads. |
 | `now_playing` | Current song, play state, position and queue length. |
 
+Android also offers these. Desktop does not pass the server a `PlayerSession`, so it leaves them out.
+
+| Operation | Purpose |
+| --- | --- |
+| `player_state` | Everything a player screen shows, with a `revision`. Pass it back as `after` to wait up to 25 seconds for a change or a seek. |
+| `get_queue` | Queue songs with their `entry_id`. The same song can be in the queue twice, so the other queue operations take entry IDs. |
+| `add_to_queue` | Adds video IDs at the end, or after the current song with `play_next`. |
+| `play_queue_entry`, `remove_from_queue`, `move_in_queue` | Jump to, remove or move a queue entry. They are rejected when the entry is gone. |
+| `seek`, `set_volume`, `set_shuffle`, `set_repeat` | Player settings. The volume is the player's own, not the device's. |
+
+Songs include `artwork_url`, except for Navidrome songs, whose artwork URLs contain the server login.
+
 Creating or editing a synced playlist requires YouTube Music sign-in. Local playlists work while signed out.
 
 `create_playlist` and `add_to_playlist` accept `tracks` (objects with `video_id`, or `title` and `artist`) and `text`, which goes through the playlist file parser (`Artist - Title` lines, CSV, M3U, JSON). A track without a valid video ID or title rejects the request before import. The response lists unmatched tracks. If an import stops part way, the error includes the `playlist` and `added_songs` so the client can finish it with `add_to_playlist`.
+
+## Web remote
+
+With "Web remote" on, `/` serves a page that searches, edits the queue and controls playback. Its files are in `shared/src/commonMain/composeResources/files/web-remote/`. The page takes its text from `WebRemoteStrings.kt`, so it follows the app language.
+
+"Connect a browser" shows a six-digit code. The browser sends it to `POST /web/pair` as `Authorization: Pairing <code>` and gets its own client token, which appears under Clients and can be revoked. A code works once, for 5 minutes and at most 5 wrong guesses. The page and its text need no token because they contain no user data.
+
+The page keeps the token in local storage and sends it in a header. Do not move it to a cookie: a page that rebinds its DNS name to this server passes the origin check, and only the missing token stops it.
 
 ## MCP adapter
 
