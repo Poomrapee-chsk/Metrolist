@@ -70,7 +70,7 @@ The smoke test does not exercise playback or every lazily loaded native library.
 
 ## CI
 
-[ci.yml](../.github/workflows/ci.yml) runs on PRs, daily at 02:00 UTC on main and on manual dispatch. Pushes to main start no CI. Draft PRs skip CI until they are ready for review. New runs cancel unfinished runs for the same PR or branch.
+[ci.yml](../.github/workflows/ci.yml) runs on PRs, daily at 02:00 UTC on main and on manual dispatch. Pushes to main start no CI, but [build-android-main.yml](../.github/workflows/build-android-main.yml) builds the signed FOSS APK and uploads it as the `android-build` artifact unless only docs changed. Draft PRs skip CI until they are ready for review. New runs cancel unfinished runs for the same PR or branch.
 
 `.github/scripts/ci_paths.py` owns the path rules. Common production code and Compose resources select Android, desktop and iOS. Common tests and JVM shared sources select Android and desktop. Platform source sets select their platform. Gradle scripts, catalogs, wrapper files, shared actions, release workflows, unknown paths and unreadable diffs select every platform. Docs-only changes stop after the repository checks.
 
