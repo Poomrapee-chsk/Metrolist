@@ -6089,6 +6089,24 @@
     <string name="remote_api_revoke">Revoke</string>
     <!-- Translators: %1$s is the name of a client. -->
     <string name="remote_api_revoke_message">%1$s is disconnected and can no longer connect. This cannot be undone.</string>
+    <!-- Web remote: a page served by the app that controls playback from a browser on another device -->
+    <string name="web_remote_title">Web remote</string>
+    <string name="web_remote_summary">Search, queue and control playback from a web browser. Turn on "Allow other devices" to open it on another device.</string>
+    <string name="web_remote_address">Web remote address</string>
+    <string name="web_remote_connect_browser">Connect a browser</string>
+    <string name="web_remote_connect_browser_summary">Show a one-time code to enter in the browser</string>
+    <!-- Translators: %1$s is a six-digit code. -->
+    <string name="web_remote_code_summary">%1$s\nEnter this code in the browser within 5 minutes. It works once.</string>
+    <string name="web_remote_pairing_code">Pairing code</string>
+    <string name="web_remote_pairing_hint">On the device that plays the music, open Settings, Integrations, Remote API and choose "Connect a browser".</string>
+    <string name="web_remote_pairing_failed">That code is wrong or has expired. Get a new one and try again.</string>
+    <string name="web_remote_position">Position in song</string>
+    <string name="web_remote_nothing_playing">Nothing is playing</string>
+    <string name="web_remote_queue_empty">The queue is empty. Search for a song to start.</string>
+    <string name="web_remote_search_hint">Search songs</string>
+    <string name="web_remote_added">Added to the queue</string>
+    <string name="web_remote_offline">Cannot reach the player. Trying again.</string>
+    <string name="web_remote_failed">That did not work. Try again.</string>
     <string name="navidrome">Navidrome</string>
     <string name="navidrome_overview">Stream music from a self-hosted Navidrome or Subsonic server</string>
     <string name="navidrome_enable">Enable Navidrome</string>

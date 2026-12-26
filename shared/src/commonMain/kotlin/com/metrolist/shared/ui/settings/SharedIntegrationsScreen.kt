@@ -787,7 +787,14 @@ private fun buildIntegrationsRegistry(
 
     host.deviceConnect?.let { builder.deviceConnectPage(it) }
     if (remoteApiSupported) {
-        builder.remoteApiPage(host.onCopyText, host.onCopySensitiveText, host.onRequestLocalNetworkAccess, host.onMessage)
+        builder.remoteApiPage(
+            // Only Android passes the server a player session to control.
+            webRemoteSupported = host.platform == SettingsPlatform.ANDROID,
+            host.onCopyText,
+            host.onCopySensitiveText,
+            host.onRequestLocalNetworkAccess,
+            host.onMessage,
+        )
     }
     if (host.listenTogetherManager != null || host.onOpenListenTogether != null) {
         builder.customPage(

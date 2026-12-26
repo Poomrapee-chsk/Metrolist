@@ -21,6 +21,7 @@ import com.metrolist.shared.remoteapi.REMOTE_API_BASE_PATH
 import com.metrolist.shared.remoteapi.REMOTE_API_MCP_PATH
 import com.metrolist.shared.remoteapi.RemoteApiState
 import com.metrolist.shared.remoteapi.RemoteApiStatus
+import com.metrolist.shared.remoteapi.WebRemotePairing
 import com.metrolist.shared.remoteapi.remoteApiNetworkAddresses
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -50,6 +51,7 @@ private val LAST_USED_FORMAT =
 @Composable
 @NonRestartableComposable
 internal fun SettingsUiRegistryBuilder.remoteApiPage(
+    webRemoteSupported: Boolean,
     onCopyText: (String, String) -> Unit,
     onCopySensitiveText: (String, String) -> Unit,
     onRequestLocalNetworkAccess: (((Boolean) -> Unit) -> Unit)?,
@@ -62,6 +64,9 @@ internal fun SettingsUiRegistryBuilder.remoteApiPage(
     var created by remember { mutableStateOf<NewApiClient?>(null) }
     val enabled = settings.remoteApiEnabled
     val mcpEnabled = settings.remoteApiMcpEnabled
+    val webEnabled = webRemoteSupported && settings.remoteApiWebEnabled
+    val pairing = WebRemotePairing.shared
+    val pairingCode by pairing.code.collectAsState()
     val allowNetwork = settings.remoteApiAllowNetwork
     val port = settings.remoteApiPort
     // Reading the stored list in composition makes the rows follow every add, revoke and last-use update.
@@ -70,6 +75,7 @@ internal fun SettingsUiRegistryBuilder.remoteApiPage(
     val tokenTitle = stringResource(Res.string.remote_api_token)
     val apiAddressTitle = stringResource(Res.string.remote_api_address)
     val mcpAddressTitle = stringResource(Res.string.remote_api_mcp_address)
+    val webAddressTitle = stringResource(Res.string.web_remote_address)
     val neverUsed = stringResource(Res.string.remote_api_client_never_used)
     val localNetworkDenied = stringResource(Res.string.remote_api_local_network_denied)
 
@@ -107,6 +113,17 @@ internal fun SettingsUiRegistryBuilder.remoteApiPage(
                 description = stringResource(Res.string.remote_api_mcp_summary),
                 checked = mcpEnabled,
             ) { settings.remoteApiMcpEnabled = it }
+            if (webRemoteSupported) {
+                switch(
+                    id = "remoteApiWebEnabled",
+                    title = stringResource(Res.string.web_remote_title),
+                    description = stringResource(Res.string.web_remote_summary),
+                    checked = webEnabled,
+                ) {
+                    settings.remoteApiWebEnabled = it
+                    if (!it) pairing.cancel()
+                }
+            }
             switch(
                 id = "remoteApiAllowNetwork",
                 title = stringResource(Res.string.remote_api_allow_network),
@@ -136,6 +153,15 @@ internal fun SettingsUiRegistryBuilder.remoteApiPage(
                     ?.let { settings.remoteApiPort = it }
             }
             hosts.forEach { host ->
+                if (webEnabled) {
+                    val webUrl = "http://$host:$port/"
+                    action(
+                        id = "remoteApiWebAddress:$host",
+                        title = webAddressTitle,
+                        description = webUrl,
+                        valueLabel = stringResource(Res.string.copy),
+                    ) { onCopyText(webAddressTitle, webUrl) }
+                }
                 val apiUrl = "http://$host:$port$REMOTE_API_BASE_PATH"
                 action(
                     id = "remoteApiAddress:$host",
@@ -155,6 +181,20 @@ internal fun SettingsUiRegistryBuilder.remoteApiPage(
             }
         }
         group("remoteApiClients", stringResource(Res.string.remote_api_clients), enabled = enabled) {
+            if (webEnabled) {
+                pairingCode?.let { code ->
+                    action(
+                        id = "remoteApiPairingCode",
+                        title = stringResource(Res.string.web_remote_pairing_code),
+                        description = stringResource(Res.string.web_remote_code_summary, code),
+                        valueLabel = stringResource(Res.string.cancel),
+                    ) { pairing.cancel() }
+                } ?: action(
+                    id = "remoteApiConnectBrowser",
+                    title = stringResource(Res.string.web_remote_connect_browser),
+                    description = stringResource(Res.string.web_remote_connect_browser_summary),
+                ) { pairing.start() }
+            }
             created?.let { new ->
                 action(
                     id = "remoteApiNewToken",

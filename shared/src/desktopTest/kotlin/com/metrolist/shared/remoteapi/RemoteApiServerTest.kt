@@ -14,8 +14,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -25,12 +28,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 class RemoteApiServerTest {
     private val settings = Settings(MapSettings())
     private val clients = ApiClientStore(settings)
     private var allowNetwork = false
     private var mcpEnabled = false
+    private var webEnabled = false
+    private val clock = TestTimeSource()
+    private val pairing = WebRemotePairing(clock)
     private val server = RemoteApiServer()
     private val client = HttpClient(CIO)
     private lateinit var base: String
@@ -53,7 +61,8 @@ class RemoteApiServerTest {
                     ApiOperation("boom", "Always fails.", JsonObject(emptyMap())) { error("database path /secret/location") },
                 ),
             )
-        service = RemoteApiService(operations, clients, McpAdapter(operations, "test"), { allowNetwork }, { mcpEnabled })
+        val webRemote = WebRemote(clients, pairing, { mapOf("play" to "Play") }) { webEnabled }
+        service = RemoteApiService(operations, clients, McpAdapter(operations, "test"), { allowNetwork }, { mcpEnabled }, webRemote)
         base = "http://127.0.0.1:${server.start(0, false, {}, service::handle)}"
     }
 
@@ -101,11 +110,54 @@ class RemoteApiServerTest {
     }
 
     @Test
+    fun webRemoteAcceptsOnlyItsOwnOriginAndStillNeedsAToken() =
+        runBlocking {
+            val added = assertNotNull(clients.add("Browser"))
+            assertEquals(HttpStatusCode.Unauthorized, client.get("$base/").status)
+            assertEquals(HttpStatusCode.Forbidden, post("/api/v1/echo", "{}", added.token, origin = base).status)
+            webEnabled = true
+            val page = client.get("$base/")
+            assertEquals(HttpStatusCode.OK, page.status)
+            assertTrue(assertNotNull(page.headers["Content-Security-Policy"]).contains("frame-ancestors 'none'"))
+            assertEquals(HttpStatusCode.OK, post("/api/v1/echo", "{}", added.token, origin = base).status)
+            assertEquals(HttpStatusCode.Unauthorized, post("/api/v1/echo", "{}", origin = base).status)
+            assertEquals(HttpStatusCode.Forbidden, post("/api/v1/echo", "{}", added.token, origin = "https://example.com").status)
+            assertEquals(HttpStatusCode.Forbidden, post("/api/v1/echo", "{}", added.token, origin = "null").status)
+        }
+
+    private fun pair(code: String): HttpResponse =
+        runBlocking { client.post("$base/web/pair") { header(HttpHeaders.Authorization, "Pairing $code") } }
+
+    @Test
+    fun pairingCodesWorkOnceExpireAndLimitGuesses() =
+        runBlocking {
+            webEnabled = true
+            assertEquals(HttpStatusCode.Unauthorized, pair("").status)
+            pairing.start()
+            val code = assertNotNull(pairing.code.value)
+            val paired = pair(code)
+            assertEquals(HttpStatusCode.OK, paired.status)
+            val token = assertNotNull(Json.parseToJsonElement(paired.bodyAsText()).jsonObject["token"]).jsonPrimitive.content
+            assertEquals(HttpStatusCode.OK, post("/api/v1/echo", "{}", token).status)
+            assertEquals(HttpStatusCode.Unauthorized, pair(code).status)
+
+            pairing.start()
+            val guessed = assertNotNull(pairing.code.value)
+            repeat(WebRemotePairing.MAX_ATTEMPTS) { assertEquals(HttpStatusCode.Unauthorized, pair("wrong").status) }
+            assertEquals(HttpStatusCode.Unauthorized, pair(guessed).status)
+
+            pairing.start()
+            val expired = assertNotNull(pairing.code.value)
+            clock += WebRemotePairing.CODE_LIFETIME + 1.seconds
+            assertEquals(HttpStatusCode.Unauthorized, pair(expired).status)
+        }
+
+    @Test
     fun otherDevicesNeedNetworkAccessAndAToken() =
         runBlocking {
             val added = assertNotNull(clients.add("Script"))
 
-            fun remote(token: String?) = ApiRequest("POST", "/api/v1/echo", false, false, token?.let { "Bearer $it" }) { "{}" }
+            fun remote(token: String?) = ApiRequest("POST", "/api/v1/echo", false, null, token?.let { "Bearer $it" }) { "{}" }
             assertEquals(403, service.handle(remote(added.token)).status)
             allowNetwork = true
             assertEquals(401, service.handle(remote(null)).status)
