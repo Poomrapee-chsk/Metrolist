@@ -125,8 +125,16 @@ class RemoteApiServerTest {
             assertEquals(HttpStatusCode.Forbidden, post("/api/v1/echo", "{}", added.token, origin = "null").status)
         }
 
-    private fun pair(code: String): HttpResponse =
-        runBlocking { client.post("$base/web/pair") { header(HttpHeaders.Authorization, "Pairing $code") } }
+    private fun pair(
+        code: String,
+        body: String = "",
+    ): HttpResponse =
+        runBlocking {
+            client.post("$base/web/pair") {
+                header(HttpHeaders.Authorization, "Pairing $code")
+                setBody(body)
+            }
+        }
 
     @Test
     fun pairingCodesWorkOnceExpireAndLimitGuesses() =
@@ -135,8 +143,9 @@ class RemoteApiServerTest {
             assertEquals(HttpStatusCode.Unauthorized, pair("").status)
             pairing.start()
             val code = assertNotNull(pairing.code.value)
-            val paired = pair(code)
+            val paired = pair(code, """{"name":"โต้"}""")
             assertEquals(HttpStatusCode.OK, paired.status)
+            assertEquals("โต้", clients.clients().single().name)
             val token = assertNotNull(Json.parseToJsonElement(paired.bodyAsText()).jsonObject["token"]).jsonPrimitive.content
             assertEquals(HttpStatusCode.OK, post("/api/v1/echo", "{}", token).status)
             assertEquals(HttpStatusCode.Unauthorized, pair(code).status)

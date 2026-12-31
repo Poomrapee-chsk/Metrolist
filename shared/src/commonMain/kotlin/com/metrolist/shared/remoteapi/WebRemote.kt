@@ -12,6 +12,8 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.minutes
@@ -106,15 +108,22 @@ class WebRemote(
     private suspend fun stringTable(): ApiResponse =
         ApiResponse(OK, buildJsonObject { strings().forEach { (key, text) -> put(key, text) } }.toString(), headers = PAGE_HEADERS)
 
-    private fun pair(request: ApiRequest): ApiResponse {
-        // The code travels in a header, so an unauthenticated client never gets a body read.
+    private suspend fun pair(request: ApiRequest): ApiResponse {
+        // The code travels in a header, so the body with the name is only read once the code is right.
         val code = request.authorization?.takeIf { it.startsWith(PAIRING_PREFIX) }?.removePrefix(PAIRING_PREFIX)
         if (code == null || !pairing.redeem(code)) return ApiResponse(UNAUTHORIZED)
         val added =
-            clients.add(browserName(request.userAgent))
+            clients.add(pairedName(request) ?: browserName(request.userAgent))
                 ?: return ApiResponse(CONFLICT, errorJson("The client limit is reached.", null).toString())
         return ApiResponse(OK, buildJsonObject { put("token", added.token) }.toString(), headers = PAGE_HEADERS)
     }
+
+    /** The name the person entered, which the queue shows next to the songs they add. */
+    private suspend fun pairedName(request: ApiRequest): String? =
+        request
+            .readBody()
+            ?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() as? JsonObject }
+            ?.string("name")
 
     private companion object {
         const val PAIR_PATH = "/web/pair"
