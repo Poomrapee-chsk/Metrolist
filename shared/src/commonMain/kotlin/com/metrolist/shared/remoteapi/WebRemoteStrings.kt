@@ -7,10 +7,13 @@ package com.metrolist.shared.remoteapi
 
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add_to_queue
+import com.metrolist.shared.generated.resources.albums
 import com.metrolist.shared.generated.resources.app_name
+import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.clear_search
 import com.metrolist.shared.generated.resources.connect
 import com.metrolist.shared.generated.resources.drag_to_reorder
+import com.metrolist.shared.generated.resources.filter_videos
 import com.metrolist.shared.generated.resources.next
 import com.metrolist.shared.generated.resources.pause
 import com.metrolist.shared.generated.resources.play
@@ -22,9 +25,12 @@ import com.metrolist.shared.generated.resources.repeat
 import com.metrolist.shared.generated.resources.search
 import com.metrolist.shared.generated.resources.search_no_results
 import com.metrolist.shared.generated.resources.shuffle
+import com.metrolist.shared.generated.resources.songs
 import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.generated.resources.web_remote_added
+import com.metrolist.shared.generated.resources.web_remote_added_by
 import com.metrolist.shared.generated.resources.web_remote_failed
+import com.metrolist.shared.generated.resources.web_remote_name
 import com.metrolist.shared.generated.resources.web_remote_nothing_playing
 import com.metrolist.shared.generated.resources.web_remote_offline
 import com.metrolist.shared.generated.resources.web_remote_pairing_code
@@ -64,6 +70,13 @@ internal suspend fun webRemoteStrings(languageTag: String): Map<String, String> 
             "pairing_failed" to Res.string.web_remote_pairing_failed,
             "nothing_playing" to Res.string.web_remote_nothing_playing,
             "queue_empty" to Res.string.web_remote_queue_empty,
+            "songs" to Res.string.songs,
+            "videos" to Res.string.filter_videos,
+            "albums" to Res.string.albums,
+            "back" to Res.string.back,
+            "your_name" to Res.string.web_remote_name,
+            // Read without arguments, so app.js gets the text with its placeholder.
+            "added_by" to Res.string.web_remote_added_by,
             "added" to Res.string.web_remote_added,
             "offline" to Res.string.web_remote_offline,
             "failed" to Res.string.web_remote_failed,

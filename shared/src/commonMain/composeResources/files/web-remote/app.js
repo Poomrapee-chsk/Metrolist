@@ -11,6 +11,7 @@ const ICONS = {
   handle: "M5 9h14M5 15h14",
 };
 const REPEAT = ["off", "one", "all"];
+const SEARCHES = { songs: "search_songs", videos: "search_videos", albums: "search_albums" };
 
 let text = {};
 let token = readToken();
@@ -19,6 +20,8 @@ let stateAt = 0;
 let queue = [];
 let queueRevision = null;
 let results = null;
+let kind = "songs";
+let album = null;
 let searchId = 0;
 let polling = null;
 let heldSlider = null;
@@ -76,7 +79,7 @@ function showPairing() {
   $("status").hidden = true;
   $("pairing").hidden = false;
   $("code").value = "";
-  $("code").focus();
+  ($("name").value ? $("code") : $("name")).focus();
 }
 
 function showRemote() {
@@ -216,7 +219,9 @@ function row(song, action, buttons) {
   const title = document.createElement("b");
   title.textContent = song.title;
   const details = document.createElement("small");
-  details.textContent = [song.artists, song.duration_seconds && clock(song.duration_seconds)].filter(Boolean).join(" · ");
+  const facts = [song.artists, song.year, song.duration_seconds && clock(song.duration_seconds)];
+  if (song.added_by) facts.unshift(text.added_by.replace("%1$s", () => song.added_by));
+  details.textContent = facts.filter(Boolean).join(" · ");
   words.append(title, details);
   track.append(image, words);
   track.addEventListener("click", action);
@@ -224,14 +229,29 @@ function row(song, action, buttons) {
   return item;
 }
 
-async function add(song, playNext) {
-  if (await run("add_to_queue", { video_ids: [song.video_id], play_next: playNext })) showStatus(text.added);
+// Adding never replaces the queue, because other people may have songs in it.
+async function add(songs, playNext) {
+  const idle = !state?.song;
+  if (!await run("add_to_queue", { video_ids: songs.map((song) => song.video_id), play_next: playNext })) return;
+  showStatus(text.added);
+  if (idle) run("playback_control", { action: "resume" });
+}
+
+function addButtons(songs) {
+  return [
+    iconButton(text.play_next, ICONS.next, () => add(songs, true)),
+    iconButton(text.add_to_queue, ICONS.add, () => add(songs, false)),
+  ];
 }
 
 function renderList() {
   const showingResults = results !== null;
-  $("list-title").textContent = showingResults ? text.search : text.queue;
-  const items = showingResults ? results : queue;
+  $("kinds").hidden = !showingResults || album !== null;
+  for (const button of $("kinds").children) button.setAttribute("aria-pressed", button.dataset.kind === kind);
+  $("back").hidden = $("album-actions").hidden = !album;
+  $("album-actions").replaceChildren(...(album?.songs.length ? addButtons(album.songs) : []));
+  $("list-title").textContent = album ? `${album.album.title} · ${album.album.artists}` : showingResults ? text[kind] : text.queue;
+  const items = album?.songs ?? results ?? queue;
   $("empty").hidden = items.length > 0;
   $("empty").textContent = showingResults ? text.no_results : text.queue_empty;
   $("list").replaceChildren(...items.map((song) => (showingResults ? resultRow(song) : queueRow(song))));
@@ -239,10 +259,8 @@ function renderList() {
 }
 
 function resultRow(song) {
-  return row(song, () => run("play", { video_ids: [song.video_id] }), [
-    iconButton(text.play_next, ICONS.next, () => add(song, true)),
-    iconButton(text.add_to_queue, ICONS.add, () => add(song, false)),
-  ]);
+  if (song.album_id) return row(song, () => openAlbum(song), []);
+  return row(song, () => add([song], false), addButtons([song]));
 }
 
 function queueRow(entry) {
@@ -322,10 +340,25 @@ function startDrag(event, item, handle) {
   handle.addEventListener("pointercancel", finish);
 }
 
+async function openAlbum(item) {
+  const id = ++searchId;
+  try {
+    const found = await call("get_album", { album_id: item.album_id });
+    if (id !== searchId) return;
+    album = found;
+    renderList();
+    $("back").focus();
+  } catch (error) {
+    if (id !== searchId) return;
+    if (error instanceof Unauthorized) showPairing(); else showStatus(text.failed);
+  }
+}
+
 async function search() {
   const query = $("query").value.trim();
   const id = ++searchId;
   if (!query) {
+    album = null;
     if (results) {
       results = null;
       renderList();
@@ -333,9 +366,10 @@ async function search() {
     return;
   }
   try {
-    const found = await call("search_songs", { query, limit: 30 });
+    const found = await call(SEARCHES[kind], { query, limit: 30 });
     if (id !== searchId) return;
     results = found;
+    album = null;
     renderList();
   } catch (error) {
     if (id !== searchId) return;
@@ -396,11 +430,30 @@ function bind() {
     $("query").focus();
   });
 
+  $("kinds").addEventListener("click", (event) => {
+    const next = event.target.dataset.kind;
+    if (!next || next === kind) return;
+    kind = next;
+    results = [];
+    renderList();
+    $("empty").hidden = true;
+    clearTimeout(typing);
+    search();
+  });
+  $("back").addEventListener("click", () => {
+    album = null;
+    renderList();
+  });
+
   $("pairing").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("pairing-error").textContent = "";
     try {
-      const response = await fetch("/web/pair", { method: "POST", headers: { Authorization: `Pairing ${$("code").value}` } });
+      const response = await fetch("/web/pair", {
+        method: "POST",
+        headers: { Authorization: `Pairing ${$("code").value}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: $("name").value }),
+      });
       if (!response.ok) throw new Error(response.status === 401 ? text.pairing_failed : text.failed);
       saveToken((await response.json()).token);
       showRemote();

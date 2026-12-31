@@ -11,8 +11,10 @@ import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.db.hasCompleteStoredSongs
+import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.SearchFilter
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.playlistLibraryKey
 import com.metrolist.shared.playback.PlayerSession
 import com.metrolist.shared.playlist.LibraryBookmarkMutations
@@ -45,6 +47,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /** One operation of the remote API. Both the JSON endpoints and the MCP adapter run these handlers. */
 class ApiOperation(
@@ -53,6 +57,13 @@ class ApiOperation(
     val inputSchema: JsonObject,
     val handler: suspend (arguments: JsonObject) -> JsonElement,
 )
+
+/** The client an operation runs for. [RemoteApiService] adds it to the context, so every transport passes it on. */
+class ApiCaller(
+    val client: ApiClient,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ApiCaller>
+}
 
 /** Thrown by operations for invalid input or unavailable state; the message and details are shown to the client. */
 class ApiException(
@@ -135,12 +146,29 @@ class RemoteApi(
                 ApiOperation(
                     name = "search_songs",
                     description = "Search YouTube Music for songs. Returns video IDs that other tools accept.",
+                    inputSchema = searchSchema("Search text, for example an artist and song title."),
+                    handler = { arguments -> search<SongItem>(arguments, SearchFilter.SONG) { it.toJson() } },
+                ),
+                ApiOperation(
+                    name = "search_videos",
+                    description = "Search YouTube Music for videos. Returns video IDs that other tools accept.",
+                    inputSchema = searchSchema("Search text, for example a video title or channel."),
+                    handler = { arguments -> search<SongItem>(arguments, SearchFilter.VIDEO) { it.toJson() } },
+                ),
+                ApiOperation(
+                    name = "search_albums",
+                    description = "Search YouTube Music for albums. Returns album IDs for get_album.",
+                    inputSchema = searchSchema("Search text, for example an artist and album title."),
+                    handler = { arguments -> search<AlbumItem>(arguments, SearchFilter.ALBUM) { it.toJson() } },
+                ),
+                ApiOperation(
+                    name = "get_album",
+                    description = "Get the songs of an album.",
                     inputSchema =
-                        objectSchema(required = listOf("query")) {
-                            stringProperty("query", "Search text, for example an artist and song title.")
-                            integerProperty("limit", "Maximum number of results, 1 to $MAX_SEARCH_RESULTS. Defaults to 10.")
+                        objectSchema(required = listOf("album_id")) {
+                            stringProperty("album_id", "Album ID from search_albums.")
                         },
-                    handler = ::searchSongs,
+                    handler = ::getAlbum,
                 ),
                 ApiOperation(
                     name = "list_playlists",
@@ -220,16 +248,35 @@ class RemoteApi(
                     inputSchema = objectSchema {},
                     handler = { nowPlaying() },
                 ),
-            ) + session?.let { PlayerOperations(it, playback, ::songsForVideoIds).list }.orEmpty(),
+            ) + session?.let { PlayerOperations(it, playback, loadSongs = ::songsForVideoIds).list }.orEmpty(),
         )
 
-    private suspend fun searchSongs(arguments: JsonObject): JsonElement {
+    private fun searchSchema(queryDescription: String): JsonObject =
+        objectSchema(required = listOf("query")) {
+            stringProperty("query", queryDescription)
+            integerProperty("limit", "Maximum number of results, 1 to $MAX_SEARCH_RESULTS. Defaults to 10.")
+        }
+
+    private suspend inline fun <reified T : YTItem> search(
+        arguments: JsonObject,
+        filter: SearchFilter,
+        toJson: (T) -> JsonObject,
+    ): JsonElement {
         val query = arguments.requireString("query")
         val limit = (arguments.int("limit") ?: DEFAULT_SEARCH_RESULTS).coerceIn(1, MAX_SEARCH_RESULTS)
-        val page = repository.searchFiltered(query, SearchFilter.SONG)
-        val songs = page.items.filterIsInstance<SongItem>().take(limit)
-        if (songs.isEmpty() && page.onlineSearchFailed) throw ApiException("YouTube Music search failed.")
-        return buildJsonArray { songs.forEach { add(it.toJson()) } }
+        val page = repository.searchFiltered(query, filter)
+        val items = page.items.filterIsInstance<T>().take(limit)
+        if (items.isEmpty() && page.onlineSearchFailed) throw ApiException("YouTube Music search failed.")
+        return buildJsonArray { items.forEach { add(toJson(it)) } }
+    }
+
+    private suspend fun getAlbum(arguments: JsonObject): JsonElement {
+        val id = arguments.requireString("album_id")
+        val page = repository.getAlbum(id) ?: throw ApiException("No album with ID $id. Use search_albums to find one.")
+        return buildJsonObject {
+            put("album", page.album.toJson())
+            putJsonArray("songs") { page.songs.forEach { add(it.toJson()) } }
+        }
     }
 
     private fun isVisible(playlist: PlaylistEntity): Boolean {
@@ -492,6 +539,15 @@ internal fun SongItem.toJson(): JsonObject =
         duration?.let { put("duration_seconds", it) }
         // Navidrome artwork URLs carry the server login, so they never leave the app.
         thumbnail?.takeIf { it.startsWith("https://") && !isNavidromeSongId(id) }?.let { put("artwork_url", it) }
+    }
+
+private fun AlbumItem.toJson(): JsonObject =
+    buildJsonObject {
+        put("album_id", id)
+        put("title", title)
+        put("artists", artists.joinToString(", ") { it.name })
+        year?.let { put("year", it) }
+        thumbnail?.takeIf { it.startsWith("https://") }?.let { put("artwork_url", it) }
     }
 
 private fun PlaylistEntity.toJson(songCount: Int?): JsonObject =

@@ -5,6 +5,7 @@
 
 package com.metrolist.shared.remoteapi
 
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -62,8 +63,15 @@ class RemoteApiService(
         if (request.origin != null && (web == null || !request.isSameOrigin())) return ApiResponse(FORBIDDEN)
         val path = request.path.substringBefore('?').trimEnd('/')
         web?.handle(request, path)?.let { return it }
-        if (clients.authenticate(request.authorization) == null) return ApiResponse(UNAUTHORIZED)
-        return when {
+        val client = clients.authenticate(request.authorization) ?: return ApiResponse(UNAUTHORIZED)
+        return withContext(ApiCaller(client)) { route(request, path) }
+    }
+
+    private suspend fun route(
+        request: ApiRequest,
+        path: String,
+    ): ApiResponse =
+        when {
             path == REMOTE_API_MCP_PATH -> {
                 if (mcpEnabled()) handleMcp(request) else ApiResponse(NOT_FOUND)
             }
@@ -84,7 +92,6 @@ class RemoteApiService(
                 ApiResponse(NOT_FOUND)
             }
         }
-    }
 
     // The scheme is left out because a reverse proxy may add HTTPS in front of this server.
     private fun ApiRequest.isSameOrigin(): Boolean =

@@ -13,6 +13,8 @@
 <form id="pairing" hidden>
   <h1 data-text="title"></h1>
   <p data-text="pairing_hint"></p>
+  <label for="name" data-text="your_name"></label>
+  <input id="name" autocomplete="nickname" maxlength="40" required>
   <label for="code" data-text="pairing_code"></label>
   <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
   <button class="solid" data-text="connect"></button>
@@ -45,7 +47,16 @@
       <input id="query" type="search" data-label="search" data-placeholder="search_hint" autocomplete="off" enterkeyhint="search">
       <button id="clear" type="button" class="icon" data-label="clear_search" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </form>
-    <h2 id="list-title"></h2>
+    <div id="kinds" role="group" data-label="search" hidden>
+      <button type="button" data-kind="songs" data-text="songs"></button>
+      <button type="button" data-kind="videos" data-text="videos"></button>
+      <button type="button" data-kind="albums" data-text="albums"></button>
+    </div>
+    <div id="list-head">
+      <button id="back" type="button" class="icon" data-label="back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2 id="list-title"></h2>
+      <span id="album-actions" hidden></span>
+    </div>
     <p id="empty" hidden></p>
     <ol id="list"></ol>
   </section>

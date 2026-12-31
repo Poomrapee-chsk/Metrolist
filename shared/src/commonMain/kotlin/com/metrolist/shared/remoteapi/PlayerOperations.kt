@@ -7,11 +7,18 @@ package com.metrolist.shared.remoteapi
 
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.MusicQueueEntry
+import com.metrolist.shared.playback.MusicQueueState
 import com.metrolist.shared.playback.PlayerSession
+import com.metrolist.shared.playback.isRecommendedQueueSource
 import com.metrolist.shared.ui.playback.PlaybackController
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -27,10 +34,40 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+/**
+ * Who added which queue entry. The app keeps running when its UI is recreated, for example after a theme change, so
+ * [shared] outlives the server. Only used on Main.
+ */
+internal class QueueContributors {
+    private class Contribution(
+        val songId: String,
+        val name: String,
+    )
+
+    private var contributions = emptyMap<Long, Contribution>()
+
+    fun record(
+        added: List<MusicQueueEntry>,
+        queue: List<MusicQueueEntry>,
+        name: String,
+    ) {
+        val present = queue.mapTo(mutableSetOf()) { it.key }
+        contributions = contributions.filterKeys { it in present } + added.associate { it.key to Contribution(it.song.id, name) }
+    }
+
+    // A new player numbers its entries from zero again, so the song has to match too.
+    fun nameFor(entry: MusicQueueEntry): String? = contributions[entry.key]?.takeIf { it.songId == entry.song.id }?.name
+
+    companion object {
+        val shared = QueueContributors()
+    }
+}
+
 /** Queue, seek and volume operations, offered where the app has a [PlayerSession]. */
 internal class PlayerOperations(
     private val session: PlayerSession,
     private val playback: PlaybackController,
+    private val contributors: QueueContributors = QueueContributors.shared,
     private val loadSongs: suspend (videoIds: List<String>) -> List<SongItem>,
 ) {
     val list: List<ApiOperation> =
@@ -141,9 +178,15 @@ internal class PlayerOperations(
     private var hashedQueue: List<MusicQueueEntry>? = null
     private var queueHash = 0
 
+    // One at a time, so the entries that appear after an addition belong to that request.
+    private val additions = Mutex()
+
     private fun queueRevision(entries: List<MusicQueueEntry>): String {
         if (entries !== hashedQueue) {
-            queueHash = entries.fold(entries.size) { hash, entry -> (hash * 31 + entry.key.hashCode()) * 31 + entry.song.id.hashCode() }
+            queueHash =
+                entries.fold(entries.size) { hash, entry ->
+                    ((hash * 31 + entry.key.hashCode()) * 31 + entry.song.id.hashCode()) * 31 + contributors.nameFor(entry).hashCode()
+                }
             hashedQueue = entries
         }
         return queueHash.toUInt().toString(HEX)
@@ -216,7 +259,13 @@ internal class PlayerOperations(
                 put("queue_index", state.currentIndex)
                 putJsonArray("entries") {
                     state.entries.forEach { entry ->
-                        add(JsonObject(entry.song.toJson() + ("entry_id" to JsonPrimitive(entry.key.toString()))))
+                        add(
+                            buildJsonObject {
+                                entry.song.toJson().forEach { (key, value) -> put(key, value) }
+                                put("entry_id", entry.key.toString())
+                                contributors.nameFor(entry)?.let { put("added_by", it) }
+                            },
+                        )
                     }
                 }
             }
@@ -227,11 +276,34 @@ internal class PlayerOperations(
         if (ids.isEmpty()) throw ApiException("Pass at least one video ID.")
         val songs = loadSongs(ids)
         if (songs.isEmpty()) throw ApiException("There are no playable songs.")
+        val name = currentCoroutineContext()[ApiCaller]?.client?.name
         withContext(Dispatchers.Main) {
-            if (arguments.boolean("play_next") == true) playback.playNext(songs) else playback.addToQueue(songs)
+            additions.withLock {
+                val before = manualEntries(session.queueState.value).mapTo(mutableSetOf()) { it.key }
+                if (arguments.boolean("play_next") == true) playback.playNext(songs) else playback.addToQueue(songs)
+                if (name != null) recordContribution(songs, before, name)
+            }
         }
         return buildJsonObject { put("added_songs", songs.size) }
     }
+
+    // The queue state follows the player a moment later, and stays as it was when the song was already playing.
+    private suspend fun recordContribution(
+        songs: List<SongItem>,
+        before: Set<Long>,
+        name: String,
+    ) {
+        val ids = songs.mapTo(mutableSetOf()) { it.id }
+
+        fun added(state: MusicQueueState) = manualEntries(state).filter { it.key !in before && it.song.id in ids }
+        val state = withTimeoutOrNull(QUEUE_UPDATE_WAIT) { session.queueState.first { added(it).isNotEmpty() } } ?: return
+        contributors.record(added(state), state.entries, name)
+        hashedQueue = null
+    }
+
+    // Adding a song that autoplay had already suggested keeps its entry and only makes it a manual one.
+    private fun manualEntries(state: MusicQueueState): List<MusicQueueEntry> =
+        state.entries.filterNot { it.song.queueSourceTitle.isRecommendedQueueSource() }
 
     private suspend fun playEntry(arguments: JsonObject): JsonElement =
         onEntry(arguments) { key ->
@@ -307,6 +379,7 @@ internal class PlayerOperations(
         val REPEAT_MODES = listOf("off", "one", "all")
         val MAX_WAIT = 25.seconds
         val POLL_INTERVAL = 500.milliseconds
+        val QUEUE_UPDATE_WAIT = 1.seconds
         const val SEEK_TOLERANCE_MS = 2_000L
         const val MILLIS = 1000.0
         const val PERCENT = 100f
