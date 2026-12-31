@@ -14,7 +14,9 @@ import com.metrolist.shared.generated.resources.clear_search
 import com.metrolist.shared.generated.resources.connect
 import com.metrolist.shared.generated.resources.drag_to_reorder
 import com.metrolist.shared.generated.resources.filter_videos
+import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.next
+import com.metrolist.shared.generated.resources.now_playing
 import com.metrolist.shared.generated.resources.pause
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.play_next
@@ -27,8 +29,10 @@ import com.metrolist.shared.generated.resources.search_no_results
 import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.songs
 import com.metrolist.shared.generated.resources.volume
+import com.metrolist.shared.generated.resources.web_remote_add_to_queue_hint
 import com.metrolist.shared.generated.resources.web_remote_added
 import com.metrolist.shared.generated.resources.web_remote_added_by
+import com.metrolist.shared.generated.resources.web_remote_already_queued
 import com.metrolist.shared.generated.resources.web_remote_failed
 import com.metrolist.shared.generated.resources.web_remote_name
 import com.metrolist.shared.generated.resources.web_remote_nothing_playing
@@ -36,8 +40,13 @@ import com.metrolist.shared.generated.resources.web_remote_offline
 import com.metrolist.shared.generated.resources.web_remote_pairing_code
 import com.metrolist.shared.generated.resources.web_remote_pairing_failed
 import com.metrolist.shared.generated.resources.web_remote_pairing_hint
+import com.metrolist.shared.generated.resources.web_remote_play_next_hint
 import com.metrolist.shared.generated.resources.web_remote_position
+import com.metrolist.shared.generated.resources.web_remote_queue_added
 import com.metrolist.shared.generated.resources.web_remote_queue_empty
+import com.metrolist.shared.generated.resources.web_remote_queue_own
+import com.metrolist.shared.generated.resources.web_remote_queue_played
+import com.metrolist.shared.generated.resources.web_remote_search_empty
 import com.metrolist.shared.generated.resources.web_remote_search_hint
 import com.metrolist.shared.generated.resources.web_remote_title
 import org.jetbrains.compose.resources.getString
@@ -70,6 +79,15 @@ internal suspend fun webRemoteStrings(languageTag: String): Map<String, String> 
             "pairing_failed" to Res.string.web_remote_pairing_failed,
             "nothing_playing" to Res.string.web_remote_nothing_playing,
             "queue_empty" to Res.string.web_remote_queue_empty,
+            "now_playing" to Res.string.now_playing,
+            "more_options" to Res.string.more_options,
+            "play_next_hint" to Res.string.web_remote_play_next_hint,
+            "add_to_queue_hint" to Res.string.web_remote_add_to_queue_hint,
+            "already_queued" to Res.string.web_remote_already_queued,
+            "queue_added" to Res.string.web_remote_queue_added,
+            "queue_own" to Res.string.web_remote_queue_own,
+            "queue_played" to Res.string.web_remote_queue_played,
+            "search_empty" to Res.string.web_remote_search_empty,
             "songs" to Res.string.songs,
             "videos" to Res.string.filter_videos,
             "albums" to Res.string.albums,

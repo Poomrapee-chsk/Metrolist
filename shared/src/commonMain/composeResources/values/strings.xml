@@ -6105,6 +6105,14 @@
     <string name="web_remote_queue_empty">The queue is empty. Search for a song to start.</string>
     <string name="web_remote_search_hint">Search songs, videos and albums</string>
     <string name="web_remote_name">Your name</string>
+    <string name="web_remote_search_empty">Find a song, video or album to add to the queue.</string>
+    <string name="web_remote_play_next_hint">Right after the current song</string>
+    <string name="web_remote_add_to_queue_hint">After the songs people added, before Metrolist's own queue</string>
+    <string name="web_remote_already_queued">Already in the queue</string>
+    <!-- Headings in the web remote's queue: songs that people added, then the songs Metrolist picked or the playlist it plays -->
+    <string name="web_remote_queue_added">Added by people</string>
+    <string name="web_remote_queue_own">Metrolist's queue</string>
+    <string name="web_remote_queue_played">Already played</string>
     <string name="web_remote_added">Added to the queue</string>
     <!-- %1$s is the name of the person who added a song from the web remote. -->
     <string name="web_remote_added_by">Added by %1$s</string>

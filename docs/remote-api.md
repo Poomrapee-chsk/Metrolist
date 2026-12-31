@@ -53,8 +53,9 @@ Android also offers these. Desktop does not pass the server a `PlayerSession`, s
 | Operation | Purpose |
 | --- | --- |
 | `player_state` | Everything a player screen shows, with a `revision`. Pass it back as `after` to wait up to 25 seconds for a change or a seek. |
-| `get_queue` | Queue songs with their `entry_id`, and `added_by` with the client name for songs a client added. The same song can be in the queue twice, so the other queue operations take entry IDs. |
-| `add_to_queue` | Adds video IDs at the end, or after the current song with `play_next`. |
+| `get_queue` | Queue songs with their `entry_id`, `user_added` for songs a person added in the app or through the API, and `added_by` with the client name for songs a client added. The same song can be in the queue twice, so the other queue operations take entry IDs. |
+| `add_to_queue` | Adds video IDs at the end, after the current song with `play_next`, or after the upcoming songs people added with `after_added`. |
+| `move_up_in_queue` | Moves a queue entry after the upcoming songs people added, or after the current song with `play_next`. |
 | `play_queue_entry`, `remove_from_queue`, `move_in_queue` | Jump to, remove or move a queue entry. They are rejected when the entry is gone. |
 | `seek`, `set_volume`, `set_shuffle`, `set_repeat` | Player settings. The volume is the player's own, not the device's. |
 
@@ -70,7 +71,7 @@ With "Web remote" on, `/` serves a page that searches, edits the queue and contr
 
 "Connect a browser" shows a six-digit code. The browser sends it to `POST /web/pair` as `Authorization: Pairing <code>` and gets its own client token, which appears under Clients and can be revoked. A code works once, for 5 minutes and at most 5 wrong guesses. The request body can carry `{"name": "..."}`, which becomes the client's name. The page and its text need no token because they contain no user data.
 
-Several people can use the page at once. They share the player's queue, and each needs their own code. The queue shows who added each song, by the name they entered. Tapping a search result adds it to the queue instead of replacing it, so nobody loses their songs. The names are kept in memory only (`QueueContributors`), so they are gone after the app restarts. Every client can still reorder and remove every song.
+Several people can use the page at once. They share the player's queue, and each needs their own code. The queue shows who added each song, by the name they entered. Choosing a search result never replaces the queue. While something plays, the page asks whether to play the song next or to add it after the songs people added, ahead of the playlist or suggestions Metrolist plays on its own. The Queue tab shows those parts separately. A song that is moved among the ones people added becomes one of them. The names are kept in memory only (`QueueContributors`), so they are gone after the app restarts. Every client can still reorder and remove every song.
 
 The page keeps the token in local storage and sends it in a header. Do not move it to a cookie: a page that rebinds its DNS name to this server passes the origin check, and only the missing token stops it.
 

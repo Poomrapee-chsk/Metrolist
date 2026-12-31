@@ -9,6 +9,8 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.MusicQueueEntry
 import com.metrolist.shared.playback.MusicQueueState
 import com.metrolist.shared.playback.PlayerSession
+import com.metrolist.shared.playback.QUEUE_SOURCE_ADDED_MANUALLY
+import com.metrolist.shared.playback.asManuallyAddedQueueItem
 import com.metrolist.shared.playback.isRecommendedQueueSource
 import com.metrolist.shared.ui.playback.PlaybackController
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +102,10 @@ internal class PlayerOperations(
                             putJsonObject("items") { put("type", "string") }
                         }
                         booleanProperty("play_next", "Add after the current song instead of at the end. Defaults to false.")
+                        booleanProperty(
+                            "after_added",
+                            "Add after the upcoming songs that people added, ahead of the rest of the queue. Defaults to false.",
+                        )
                     },
                 handler = ::addToQueue,
             ),
@@ -124,6 +130,16 @@ internal class PlayerOperations(
                         stringProperty("target_entry_id", "Queue entry whose place it takes, from get_queue.")
                     },
                 handler = ::moveEntry,
+            ),
+            ApiOperation(
+                name = "move_up_in_queue",
+                description = "Move a song after the upcoming songs that people added, ahead of the rest of the queue.",
+                inputSchema =
+                    objectSchema(required = listOf("entry_id")) {
+                        stringProperty("entry_id", "Queue entry from get_queue.")
+                        booleanProperty("play_next", "Move it right after the current song instead. Defaults to false.")
+                    },
+                handler = ::moveEntryUp,
             ),
             ApiOperation(
                 name = "seek",
@@ -185,7 +201,7 @@ internal class PlayerOperations(
         if (entries !== hashedQueue) {
             queueHash =
                 entries.fold(entries.size) { hash, entry ->
-                    ((hash * 31 + entry.key.hashCode()) * 31 + entry.song.id.hashCode()) * 31 + contributors.nameFor(entry).hashCode()
+                    listOf(hash, entry.key, entry.song.id, contributors.nameFor(entry), entry.isUserAdded()).hashCode()
                 }
             hashedQueue = entries
         }
@@ -263,6 +279,7 @@ internal class PlayerOperations(
                             buildJsonObject {
                                 entry.song.toJson().forEach { (key, value) -> put(key, value) }
                                 put("entry_id", entry.key.toString())
+                                put("user_added", entry.isUserAdded())
                                 contributors.nameFor(entry)?.let { put("added_by", it) }
                             },
                         )
@@ -274,32 +291,71 @@ internal class PlayerOperations(
     private suspend fun addToQueue(arguments: JsonObject): JsonElement {
         val ids = arguments.strings("video_ids")
         if (ids.isEmpty()) throw ApiException("Pass at least one video ID.")
-        val songs = loadSongs(ids)
+        val songs = loadSongs(ids).map(SongItem::asManuallyAddedQueueItem)
         if (songs.isEmpty()) throw ApiException("There are no playable songs.")
-        val name = currentCoroutineContext()[ApiCaller]?.client?.name
+        val playNext = arguments.boolean("play_next") == true
+        val afterAdded = arguments.boolean("after_added") == true
+        val name = callerName()
         withContext(Dispatchers.Main) {
             additions.withLock {
-                val before = manualEntries(session.queueState.value).mapTo(mutableSetOf()) { it.key }
-                if (arguments.boolean("play_next") == true) playback.playNext(songs) else playback.addToQueue(songs)
-                if (name != null) recordContribution(songs, before, name)
+                val before = session.queueState.value
+                if (playNext) playback.playNext(songs) else playback.addToQueue(songs)
+                val (state, added) = awaitAdded(songs, before) ?: return@withLock
+                if (name != null) recordContribution(added, state, name)
+                if (afterAdded && !playNext) placeAfterAdded(added, state, before)
             }
         }
         return buildJsonObject { put("added_songs", songs.size) }
     }
 
     // The queue state follows the player a moment later, and stays as it was when the song was already playing.
-    private suspend fun recordContribution(
+    private suspend fun awaitAdded(
         songs: List<SongItem>,
-        before: Set<Long>,
+        before: MusicQueueState,
+    ): Pair<MusicQueueState, List<MusicQueueEntry>>? {
+        val ids = songs.mapTo(mutableSetOf()) { it.id }
+        val earlier = manualEntries(before).mapTo(mutableSetOf()) { it.key }
+
+        fun added(state: MusicQueueState) = manualEntries(state).filter { it.key !in earlier && it.song.id in ids }
+        val state = withTimeoutOrNull(QUEUE_UPDATE_WAIT) { session.queueState.first { added(it).isNotEmpty() } } ?: return null
+        return state to added(state)
+    }
+
+    // The player appends to the whole queue, so this moves the new songs up behind the ones people added before.
+    private suspend fun placeAfterAdded(
+        added: List<MusicQueueEntry>,
+        state: MusicQueueState,
+        before: MusicQueueState,
+    ) {
+        val addedKeys = added.map { it.key }
+        val others = state.entries.map { it.key } - addedKeys.toSet()
+        val current = state.entries.getOrNull(state.currentIndex)?.key ?: return
+        val anchor = upcomingAdded(before).lastOrNull { it.key in others }?.key ?: current
+        val index = others.indexOf(anchor)
+        if (index < 0) return
+        val order = others.take(index + 1) + addedKeys + others.drop(index + 1)
+        if (!session.reorderQueueEntries(order)) return
+        // The next addition looks for its place in this state, so wait until it shows the new order.
+        withTimeoutOrNull(QUEUE_UPDATE_WAIT) { session.queueState.first { it.entries.map(MusicQueueEntry::key) == order } }
+    }
+
+    private fun recordContribution(
+        added: List<MusicQueueEntry>,
+        state: MusicQueueState,
         name: String,
     ) {
-        val ids = songs.mapTo(mutableSetOf()) { it.id }
-
-        fun added(state: MusicQueueState) = manualEntries(state).filter { it.key !in before && it.song.id in ids }
-        val state = withTimeoutOrNull(QUEUE_UPDATE_WAIT) { session.queueState.first { added(it).isNotEmpty() } } ?: return
-        contributors.record(added(state), state.entries, name)
+        contributors.record(added, state.entries, name)
         hashedQueue = null
     }
+
+    private suspend fun callerName(): String? = currentCoroutineContext()[ApiCaller]?.client?.name
+
+    private fun MusicQueueEntry.isUserAdded(): Boolean =
+        song.queueSourceTitle == QUEUE_SOURCE_ADDED_MANUALLY || contributors.nameFor(this) != null
+
+    /** The songs people added that play next, before the player returns to its own queue. */
+    private fun upcomingAdded(state: MusicQueueState): List<MusicQueueEntry> =
+        state.entries.drop(state.currentIndex + 1).takeWhile { it.isUserAdded() }
 
     // Adding a song that autoplay had already suggested keeps its entry and only makes it a manual one.
     private fun manualEntries(state: MusicQueueState): List<MusicQueueEntry> =
@@ -321,7 +377,43 @@ internal class PlayerOperations(
 
     private suspend fun moveEntry(arguments: JsonObject): JsonElement {
         val target = arguments.entryId("target_entry_id")
-        return onEntry(arguments) { key -> session.moveQueueEntry(key, target) }
+        val name = callerName()
+        return onEntry(arguments) { key ->
+            val state = session.queueState.value
+            // A song dropped among the ones people added becomes one of them, or it would split their part of the queue.
+            if (upcomingAdded(state).any { it.key == target }) {
+                moveAsAdded(state, key, target, name)
+            } else {
+                session.moveQueueEntry(key, target)
+            }
+        }
+    }
+
+    private suspend fun moveEntryUp(arguments: JsonObject): JsonElement {
+        val playNext = arguments.boolean("play_next") == true
+        val name = callerName()
+        return onEntry(arguments) { key ->
+            val state = session.queueState.value
+            val from = state.entries.indexOfFirst { it.key == key }
+            if (from == state.currentIndex) throw ApiException("This song is already playing.")
+            val last = state.currentIndex + if (playNext) 0 else upcomingAdded(state).size
+            // Taking out an earlier entry shifts the others back by one.
+            val to = if (from > last) last + 1 else last
+            moveAsAdded(state, key, state.entries[to].key, name)
+        }
+    }
+
+    private fun moveAsAdded(
+        state: MusicQueueState,
+        key: Long,
+        target: Long,
+        name: String?,
+    ): Boolean {
+        val entry = state.entries.first { it.key == key }
+        if (entry.isUserAdded() || key == state.entries.getOrNull(state.currentIndex)?.key) return session.moveQueueEntry(key, target)
+        val moved = session.moveQueueEntry(key, target, entry.song.copy(queueSourceTitle = QUEUE_SOURCE_ADDED_MANUALLY))
+        if (moved && name != null) recordContribution(listOf(entry), state, name)
+        return moved
     }
 
     private suspend fun onEntry(
